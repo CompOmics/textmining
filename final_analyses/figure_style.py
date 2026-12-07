@@ -37,8 +37,23 @@ LIN_KIND = {"same term": "#1f6b45", "related (Lin 0.5-0.99)": "#7a9cc6", "distan
 AGREEMENT = {"equivalent_value_sets": ("equivalent", "#1f6b45"), "hierarchically_related_value_sets": ("hierarchy-related", "#6aa56a"),
              "semantic_candidate_value_sets": ("SapBERT candidate", "#a9d3ae"), "partial_overlap": ("partial overlap", "#e6d9a0"),
              "no_accepted_overlap_review": ("no accepted overlap", "#cf6f5f")}
+# LLM-judge verdicts, supported to unsupported; NO_MATCH is the judge's "wrong value". HALLUCINATED is shown
+# as "not supported by text": the judge reads only the paper, and curators of the community SDRFs had more
+# (sample sheets, raw files), so the value is unsupported rather than invented
+JUDGE = {"CORRECT": "#1f6b45", "PARTIAL": "#a9d3ae", "TYPE_MISMATCH": "#b9a7d6", "NO_MATCH": "#e0a370",
+         "HALLUCINATED": "#cf6f5f", "NOT_IN_TEXT": "#c8c8c8"}
+JUDGE_LABEL = {"CORRECT": "correct", "PARTIAL": "partial", "TYPE_MISMATCH": "type mismatch", "NO_MATCH": "wrong value",
+               "HALLUCINATED": "not supported by text", "NOT_IN_TEXT": "not in text"}
 NEUTRAL = "#9a9a9a"
 HEAT_CMAP = "Blues"
+# differences (b - a), muted like the rest: soft blue below zero, near-white at zero, soft orange-tan above
+# (blue-green and blue-purple tried: green reads as "correct", purple is too close to blue)
+DIVERGING = ["#4f6f96", "#9fb7d3", "#f6f4f0", "#e2c4a1", "#b07f4f"]
+
+
+def diverging_cmap():
+    from matplotlib.colors import LinearSegmentedColormap
+    return LinearSegmentedColormap.from_list("diverging", DIVERGING)
 
 
 # ---- style and saving --------------------------------------------------------

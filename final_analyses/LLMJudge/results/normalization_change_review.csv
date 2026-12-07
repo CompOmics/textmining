@@ -1,0 +1,37 @@
+split,paper_id,annotation_type,occ,field,raw_value,raw_verdict,normalized_value,normalized_verdict,normalization_method,ontology_id,change,review_class,review_note
+test,PXD005982,instrument,0,instrument,NT=Q Exactive TM mass spectrometer,CORRECT,NT=Q Exactive GC Orbitrap;AC=MS:1003395,PARTIAL,semantic,MS:1003395,worse,wrong term,Q Exactive is not the GC model
+test,PXD015272,instrument,0,instrument,NT=Orbitrap Elite mass spectrometer,CORRECT,NT=orbitrap instrument;AC=MS:1003953,PARTIAL,semantic,MS:1003953,worse,less specific term,Orbitrap Elite -> generic orbitrap class
+test,PXD021383,instrument,0,instrument,NT=Q Exactive Orbitrap,CORRECT,NT=Q Exactive GC Orbitrap;AC=MS:1003395,HALLUCINATED,semantic,MS:1003395,worse,wrong term,Q Exactive is not the GC model
+test,PXD032098,cell_type,0,cell_type,eukaryotic cells,CORRECT,cellular organisms,HALLUCINATED,semantic,NCBITaxon:131567,worse,wrong term,"cross-namespace NCBITaxon root, not a cell type"
+test,PXD032098,instrument,0,instrument,NT=Orbitrap Fusion Tribrid,CORRECT,NT=Orbitrap Fusion;AC=MS:1002416,PARTIAL,semantic,MS:1002416,worse,"valid ontology term",Orbitrap Fusion Tribrid is the Orbitrap Fusion (MS:1002416)
+train,PXD000561,tissue,0,tissue,multiple tissues,NO_MATCH,multi-tissue structure,HALLUCINATED,semantic,UBERON:0000481,worse,wrong term,"UBERON multi-tissue structure is an anatomical class, not 'several tissues'"
+train,PXD000561,instrument,0,instrument,NT=LTQ-Orbitrap Velos or LTQ-Orbitrap Elite,NO_MATCH,NT=LTQ Orbitrap Velos;AC=MS:1001742,CORRECT,semantic,MS:1001742,better,values collapsed to one,"two instruments, the second dropped"
+train,PXD001468,instrument,0,instrument,NT=Q-Exactive Orbitrap,CORRECT,NT=Q Exactive GC Orbitrap;AC=MS:1003395,PARTIAL,semantic,MS:1003395,worse,wrong term,Q Exactive is not the GC model
+train,PXD003668,cell_type,0,cell_type,epithelial cells,CORRECT,epithelium,TYPE_MISMATCH,semantic,UBERON:0000483,worse,wrong term,cross-namespace UBERON tissue for a cell type
+train,PXD003668,disease_state,0,disease_state,high-grade serous ovarian cancer,CORRECT,low-grade serous ovarian carcinoma,HALLUCINATED,semantic,MONDO:1060257,worse,wrong term,high-grade mapped to low-grade
+train,PXD003977,cell_line,0,cell_line,MCF-7,CORRECT,obsolete MCF-7 cell,HALLUCINATED,semantic,CLO:0007605,worse,wrong term,obsolete CLO term (OWL loader ignores owl:deprecated)
+train,PXD004242,instrument,0,instrument,NT=Q Exactive HF Orbitrap,CORRECT,NT=Q Exactive GC Orbitrap;AC=MS:1003395,PARTIAL,semantic,MS:1003395,worse,wrong term,Q Exactive HF is not the GC model
+train,PXD004683,cell_type,0,cell_type,squamous cell,CORRECT,squamous epithelial cell,HALLUCINATED,semantic,CL:0000076,worse,"valid ontology term",CL squamous epithelial cell; label differs from text
+train,PXD005207,instrument,0,instrument,NT=Orbitrap Fusion Tribrid mass spectrometer,CORRECT,NT=orbitrap instrument;AC=MS:1003953,PARTIAL,semantic,MS:1003953,worse,less specific term,Orbitrap Fusion Tribrid -> generic orbitrap class
+train,PXD005354,instrument,0,instrument,NT=Orbitrap Velos,CORRECT,NT=Orbitrap Velos Pro;AC=MS:1003096,PARTIAL,semantic,MS:1003096,worse,wrong term,Velos mapped to Velos Pro
+train,PXD005355,instrument,0,instrument,NT=Orbitrap Velos,CORRECT,NT=Orbitrap Velos Pro;AC=MS:1003096,PARTIAL,semantic,MS:1003096,worse,wrong term,Velos mapped to Velos Pro
+train,PXD005539,instrument,0,instrument,NT=Thermo Scientific Orbitrap Elite Hybrid Mass Spectrometer,CORRECT,NT=orbitrap instrument;AC=MS:1003953,PARTIAL,semantic,MS:1003953,worse,less specific term,Orbitrap Elite -> generic orbitrap class
+train,PXD005554,tissue,0,tissue,"ovary, breast",NO_MATCH,ovary,CORRECT,semantic,UBERON:0000992,better,values collapsed to one,"two tissues, breast dropped"
+train,PXD006003,tissue,0,tissue,skin,CORRECT,zone of skin,HALLUCINATED,exact_synonym,UBERON:0000014,worse,"valid ontology term",UBERON zone of skin has EXACT synonym 'skin'
+train,PXD006003,instrument,0,instrument,NT=Q-Exactive Plus or Q-Exactive HF,NO_MATCH,NT=Q Exactive HF-X;AC=MS:1002877,HALLUCINATED,semantic,MS:1002877,worse,values collapsed to one,two instruments mapped to a third (HF-X)
+train,PXD006195,instrument,0,instrument,NT=Orbitrap Elite hybrid ion trap-Orbitrap mass spectrometer,CORRECT,NT=quadrupole ion trap orbitrap instrument;AC=MS:1003770,PARTIAL,semantic,MS:1003770,worse,wrong term,"Orbitrap Elite is a linear ion trap, not quadrupole ion trap"
+train,PXD006401,instrument,0,instrument,NT=Orbitrap Q-Exactive plus,CORRECT,NT=Q Exactive GC Orbitrap;AC=MS:1003395,PARTIAL,semantic,MS:1003395,worse,wrong term,Q Exactive Plus is not the GC model
+train,PXD007073,tissue,0,tissue,meninges,CORRECT,meningeal cluster,HALLUCINATED,exact_synonym,UBERON:0010743,worse,"valid ontology term",UBERON meningeal cluster has EXACT synonym 'meninges'
+train,PXD008440,instrument,0,instrument,NT=OrbiTrap QExactive,CORRECT,NT=Orbitrap Elite;AC=MS:1001910,PARTIAL,semantic,MS:1001910,worse,wrong term,Q Exactive mapped to Orbitrap Elite
+train,PXD008934,cell_type,0,cell_type,cardiomyocytes,NO_MATCH,cardiac muscle cell,CORRECT,semantic,CL:0000746,better,"valid ontology term",CL cardiac muscle cell = cardiomyocyte
+train,PXD010429,cell_type,0,cell_type,squamous cell,CORRECT,squamous epithelial cell,HALLUCINATED,semantic,CL:0000076,worse,"valid ontology term",CL squamous epithelial cell; label differs from text
+train,PXD011839,disease_state,0,disease_state,NAFLD and cirrhosis,NO_MATCH,metabolic dysfunction-associated steatotic liver disease,HALLUCINATED,semantic,MONDO:0013209,worse,values collapsed to one,"NAFLD and cirrhosis -> one term, cirrhosis dropped"
+train,PXD012307,disease_state,0,disease_state,aging,CORRECT,premature aging syndrome,HALLUCINATED,semantic,MONDO:0019303,worse,wrong term,aging is not a disease; mapped to premature aging syndrome
+train,PXD013234,disease_state,0,disease_state,polycythemia vera,CORRECT,acquired polycythemia vera,HALLUCINATED,exact_synonym,MONDO:0009891,worse,"valid ontology term",MONDO acquired polycythemia vera has EXACT synonym 'polycythemia vera'
+train,PXD013523,instrument,0,instrument,NT=Q-Exactive HF Orbitrap,CORRECT,NT=Q Exactive GC Orbitrap;AC=MS:1003395,PARTIAL,semantic,MS:1003395,worse,wrong term,Q Exactive HF is not the GC model
+train,PXD013765,instrument,0,instrument,NT=QExactive Orbitrap MS,CORRECT,NT=quadrupole orbitrap instrument;AC=MS:1003769,PARTIAL,semantic,MS:1003769,worse,less specific term,Q Exactive -> generic quadrupole orbitrap class
+train,PXD013923,tissue,0,tissue,skin,CORRECT,zone of skin,PARTIAL,exact_synonym,UBERON:0000014,worse,"valid ontology term",UBERON zone of skin has EXACT synonym 'skin'
+train,PXD014528,instrument,0,instrument,NT=Orbitrap LC-MS (Thermo),CORRECT,NT=LTQ Orbitrap Velos;AC=MS:1001742,HALLUCINATED,semantic,MS:1001742,worse,wrong term,unspecified Orbitrap mapped to LTQ Orbitrap Velos
+train,PXD015957,tissue,0,tissue,skin,CORRECT,zone of skin,HALLUCINATED,exact_synonym,UBERON:0000014,worse,"valid ontology term",UBERON zone of skin has EXACT synonym 'skin'
+train,PXD016837,tissue,0,tissue,skin,CORRECT,zone of skin,HALLUCINATED,exact_synonym,UBERON:0000014,worse,"valid ontology term",UBERON zone of skin has EXACT synonym 'skin'
+train,PXD017035,cell_type,0,cell_type,bacteria,CORRECT,Bacteria,NO_MATCH,semantic,NCBITaxon:2,worse,wrong term,cross-namespace NCBITaxon for a cell type

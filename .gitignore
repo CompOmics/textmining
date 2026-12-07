@@ -70,12 +70,23 @@ htmlcov/
 # publication panels live under figures/manuscript_figureN/panels/ and ARE kept.
 /final_analyses/HumanAnnotation/results/panels/
 
-# Reprocessing quant matrix (multi-GB), never committed
-MLMarker/Reprocessing_database/agentic_metadata/data/
 final_analyses/ExtendedTrainingSet/results/atlas/*.parquet
 final_analyses/ExtendedTrainingSet/results/models/*/model.joblib
 final_analyses/ExtendedTrainingSet/results/run_labels.tsv
-MLMarker/Reprocessing_database/agentic_metadata/data/
 
-final_analyses/MLMarkerPenalty/results/predictions_shards/*.tsv
-final_analyses/MLMarkerPenalty/results/run_meta_mlmarker_all_penalty.tsv
+# ---- Large data: deposited on Zenodo, not in git ------------------------------------------------
+# What each path holds, with sizes: ZENODO.md (local only, not in git).
+# Scripts that read these paths expect them unpacked in place.
+*.zip
+/annotations/
+/llm_judge_results/hamlet_results/
+/llm_judge_results/sdrf_results/
+/train_test_annotations/*
+!/train_test_annotations/*.py
+/ZENODO.md
+
+# Manuscript drafts: unpublished, and this repository is public
+/final_analyses/LLMJudge/*.docx
+
+# Local diagnostic of the ontology normalizer, not part of the paper
+/final_analyses/NormalizationDebug/

@@ -13,8 +13,7 @@ stays where it belongs and is read from there rather than copied in.
 
 Figures 3 and 4 are not here yet. Figure 3, model comparison and entity-level
 matching, is waiting on the six-model benchmark re-run. Figure 4, the repository
-record against the article, currently lives under `MLMarker/analysis/` and
-should move here once it settles.
+record against the article, is in `PRIDEContextGain1737/`.
 
 ## Conventions
 
