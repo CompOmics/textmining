@@ -170,10 +170,10 @@ anywhere.
 
 ## Who counts as a human annotator
 
-There are **nine** human annotators, not eight. `SingleHuman` is Ian, who
-annotated all 27 manuscripts; his `MultiHuman/Ian/` copy is dropped in
-`common.py` as byte-identical, so he appears only under that name. A1 to A8 are
-the batch annotators, each covering an overlapping subset. He is easy to lose:
+There are **nine** human annotators, not eight. `SingleHuman` is the expert who
+annotated all 27 manuscripts; a byte-identical copy under `MultiHuman/` was
+removed, so the expert appears only under that name. A1 to A8 are the batch
+annotators, each covering an overlapping subset. The expert is easy to lose:
 `HUMAN_PAIRS` in both scripts names both `MultiHuman vs. MultiHuman` and
 `SingleHuman vs. MultiHuman`, and filtering to the first alone silently drops a
 whole rater.

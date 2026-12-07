@@ -181,9 +181,10 @@ def load_models():
 
 
 def load_annotators():
-    """{annotator_name: {doc_id: {label: [values]}}}.
-    'Ian' (MultiHuman/Ian/) is dropped: verified byte-identical to
-    SingleHuman, would double-count one rater as two.
+    """{annotator_id: {doc_id: {label: [values]}}}.
+    Only MultiHuman/Annotator*/ is read. The single expert's copy under
+    MultiHuman was byte-identical to SingleHuman and has been removed, so
+    one rater is not counted twice.
     """
     data = defaultdict(dict)
     for p in sorted((ANN_ROOT / "SingleHuman").glob("*.ann")):
@@ -192,11 +193,8 @@ def load_annotators():
         data["GPT"][p.stem] = flat_entries(p)
     for p in sorted((ANN_ROOT / "HarmonizedHuman").glob("*.ann")):
         data["HarmonizedHuman"][p.stem.removesuffix("_harmonized")] = flat_entries(p)
-    for p in sorted(ANN_ROOT.glob("MultiHuman/*/*/*.ann")):
-        annotator = p.parts[-3]
-        if annotator.lower() == "ian":
-            continue
-        data[annotator][p.stem] = brat_entries(p)
+    for p in sorted(ANN_ROOT.glob("MultiHuman/Annotator*/*/*.ann")):
+        data[p.parts[-3]][p.stem] = brat_entries(p)
     for name, docs in load_models().items():
         data[name] = docs
     return data

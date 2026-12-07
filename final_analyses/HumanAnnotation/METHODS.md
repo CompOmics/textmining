@@ -9,7 +9,7 @@ recomputes nothing.
 
 All analyses read exclusively from `EuBIC-annotation/` at the repository root:
 `SingleHuman/` (one expert, independent annotation of all 27 papers),
-`MultiHuman/<name>/<batch>/` (eight independent EuBIC-MS annotators, each
+`MultiHuman/Annotator<N>/<batch>/` (eight independent EuBIC-MS annotators, each
 covering a subset of the 27 papers), `HarmonizedHuman/` (a curator's consensus
 per paper), and `s0_model_iaa_27/final_annotations/<model>/ann_files/` (three
 model annotation sets). No file outside `EuBIC-annotation/` is read.
@@ -22,13 +22,13 @@ space is empty for all 27 records, so no annotation in this analysis derives
 from PRIDE. This differs from the extraction pipeline, which is given PRIDE
 project properties rendered as text.
 
-`MultiHuman/Ian/` is excluded during loading (`load_annotators`): its 27 `.ann`
-files were confirmed byte-identical to `SingleHuman/`, so including it would
+The single expert's copy under `MultiHuman/` was removed: its 27 `.ann` files
+were confirmed byte-identical to `SingleHuman/`, so including it would
 double-count one rater. `GPT/` is excluded via `EXCLUDE_IDENTITIES`: it is the
 EuBIC-era model pass, its version was never recorded, and it is superseded by
 the three pinned models. This leaves **13 identities**: SingleHuman,
-HarmonizedHuman, Annotator1 to Annotator8 (`anonymize`, key written to
-`EuBIC-annotation/annotator_name_mapping.csv`), and Qwen, Gemma, GLM.
+HarmonizedHuman, Annotator1 to Annotator8 (folder names in `MultiHuman/`; the
+key to real names is not distributed), and Qwen, Gemma, GLM.
 
 Three annotation file formats exist and are parsed differently. Getting this
 wrong fails silently rather than erroring, in both directions:
@@ -109,7 +109,7 @@ kappa and its mention rate, over **human pairs only**, using
 
 Human pairs means both `MultiHuman vs. MultiHuman` and `SingleHuman vs.
 MultiHuman`. The single expert annotated all 27 papers and is a full rater;
-filtering to the first category alone drops him and 336 of the 1,512 human
+filtering to the first category alone drops that rater and 336 of the 1,512 human
 pairs. An earlier version of this figure scattered human-pair means while
 annotating a rho computed over all pairs including the models, which gave
 rho = -0.05, p = 0.73. Both are null, but the reported number should be the one

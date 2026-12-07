@@ -28,9 +28,8 @@ import common as m
 RESULTS = m.RESULTS
 
 # Human-versus-human means every pair of human annotators, and that includes
-# the single expert. SingleHuman is Ian, who annotated all 27 manuscripts,
-# where A1-A8 each covered an overlapping batch; his MultiHuman/Ian/ copy is
-# dropped upstream as byte-identical, so he appears under this name alone.
+# the single expert. SingleHuman annotated all 27 manuscripts, where A1-A8
+# each covered an overlapping batch; the expert appears under this name alone.
 # Filtering to MultiHuman-vs-MultiHuman silently drops a whole rater.
 HUMAN_PAIRS = {
     "MultiHuman annotator vs. MultiHuman annotator",
@@ -88,9 +87,6 @@ def main():
     stats["n_labels"] = len(labels)
     stats["n_docs"] = d["n_docs_total"]
     stats["n_identities"] = len(annotators)
-
-    pd.DataFrame([{"anonymized_id": a, "real_name": r} for a, r in d["name_mapping"].items()]).to_csv(
-        m.ANN_ROOT / "annotator_name_mapping.csv", index=False)
 
     presence = m.build_presence(annotator_docs, labels)
 

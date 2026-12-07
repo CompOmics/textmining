@@ -12,8 +12,15 @@ htmlcov/
 
 # Editor and operating-system files
 .DS_Store
+__MACOSX/
 *.swp
 *.swo
+
+# brat annotation-tool cache
+.stats_cache
+
+# Key from anonymized annotator IDs to real names: never published
+annotator_name_mapping.csv
 
 # Prepared manuscript corpora and sharded run inputs
 /docetl_inputs_abstract_methods/
@@ -86,7 +93,8 @@ final_analyses/ExtendedTrainingSet/results/run_labels.tsv
 /ZENODO.md
 
 # Manuscript drafts: unpublished, and this repository is public
-/final_analyses/LLMJudge/*.docx
+*.docx
+*.odt
 
 # Local diagnostic of the ontology normalizer, not part of the paper
 /final_analyses/NormalizationDebug/
