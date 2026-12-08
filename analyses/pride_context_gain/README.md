@@ -1,4 +1,33 @@
-# Incremental PRIDE-context comparison, 1,737 projects
+# Manuscript text and PRIDE descriptor across 1,736 datasets
+
+Manuscript **Fig. 5** and **Supplementary Fig. 3**. Compares the extraction from the
+manuscript text alone with the extraction from manuscript text plus the PRIDE
+project descriptor, on the 1,737-dataset production run (PXD001017 excluded,
+1,736 paired datasets). Output file names use the earlier figure numbering
+(`figure4*` is Fig. 5, `figureS4*` is Supp. Fig. 3).
+
+## Inputs
+
+| Path | Contents |
+|---|---|
+| `results/three_source_comparison_excluding_PXD001017_v2/` | per-dataset field and value coverage of the three sources |
+| `results/matched_prompt_comparison/job_966224/` | per-field value changes between the two runs, with the frozen scripts of that cluster job |
+
+## Scripts, in order
+
+| Script | Writes | Needs |
+|---|---|---|
+| `lin_agreement.py` | `results/lin_agreement_*.csv`, `figures/figure4_lin.*` | ontologies (`framework/normalization/download.py`) |
+| `draw_source_choice.py` | `results/source_choice_*`, `results/coverage_by_agent_*`, `results/matcher_tiers_*`, `figures/figure_source_choice*` | tracked tables only |
+| `draw_figures.py` | `results/coverage_*`, `results/field_*`, `results/value_agreement_*`, `figures/figure4*`, `figures/figureS4*` | tracked tables only |
+
+`compare_three_levels.py` and `plot_three_sources_excluding_pxd001017.py` made the
+two input folders above on the cluster, from the production outputs (Zenodo). They
+are kept as a record.
+
+## Notes
+
+### Recovery of the earlier responses (cluster run)
 
 Recover earlier raw provider responses from the third-retry DocETL cache by exact
 MD5 request keys, using preserved abstract/method inputs and the matching operation

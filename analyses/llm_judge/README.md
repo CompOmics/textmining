@@ -7,20 +7,20 @@ same judge and the same prompt: every SDRF value is rated CORRECT, PARTIAL,
 TYPE_MISMATCH, NO_MATCH (wrong value), HALLUCINATED or NOT_IN_TEXT.
 
 ```
-python final_analyses/LLMJudge/scripts/build_tables.py   # results/*.csv
-python final_analyses/LLMJudge/scripts/draw_figures.py   # figures/
+python analyses/llm_judge/scripts/build_tables.py   # results/*.csv (needs the Zenodo data)
+python analyses/llm_judge/scripts/draw_figures.py   # figures/
 ```
 
 ## Inputs
 
-| Source | Judge run (`llm_judge_results/`) | Annotation |
+| Source | Judge run (`data/zenodo/llm_judge_results/`) | Annotation (`data/zenodo/`) |
 |---|---|---|
 | reference | `sdrf_results/results_{test,train}` | `sdrf_results/{test,train}_set/<PXD>/<PXD>.sdrf.tsv` |
 | hamlet_raw | `hamlet_results/results_integrated_notnormalized` | `train_test_annotations/integrated_notnormalized` (raw extractions) |
 | hamlet_norm | `hamlet_results/results_integrated_rerun` | `integrated_rerun` (31 Aug normalizer) |
 | hamlet_old | `hamlet_results/results` | `integrated` (old normalizer), earlier judge session |
 
-The judge: `llm_judge_results/LLm_as_judge.py` (DeepEval GEval, Gemma 4 31B via
+The judge: `scripts/llm_judge/LLm_as_judge.py` (DeepEval GEval, Gemma 4 31B via
 OpenRouter). It judges one unit per distinct value of a column, and run-level
 columns (replicates, fraction, individual, factor value) as one run-to-value
 mapping. HAMLET JSON was converted to SDRF with `json_to_sdrf` before judging.

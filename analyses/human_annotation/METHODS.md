@@ -2,20 +2,20 @@
 
 How every number in Figure 1 is computed. Code references point to functions in
 `scripts/common.py` unless noted; the tables are written by
-`scripts/build_tables.py` and drawn by `scripts/build_figure1.py`, which
+`scripts/build_tables.py` and drawn by `scripts/draw_figures.py`, which
 recomputes nothing.
 
 ## 1. Data source and scope
 
-All analyses read exclusively from `EuBIC-annotation/` at the repository root:
+All analyses read exclusively from `data/human_annotation/`:
 `SingleHuman/` (one expert, independent annotation of all 27 papers),
 `MultiHuman/Annotator<N>/<batch>/` (eight independent EuBIC-MS annotators, each
 covering a subset of the 27 papers), `HarmonizedHuman/` (a curator's consensus
 per paper), and `s0_model_iaa_27/final_annotations/<model>/ann_files/` (three
-model annotation sets). No file outside `EuBIC-annotation/` is read.
+model annotation sets). No file outside `data/human_annotation/` is read.
 
 The annotated text is PMC abstract and methods prose with subheadings stripped,
-from `EuBIC-annotation/pmc_abstract_methods_nosubheadings/`. The PRIDE metadata
+from `data/human_annotation/pmc_abstract_methods_nosubheadings/`. The PRIDE metadata
 distributed with that corpus is held as structured CvParam entities in
 `PRIDE_TextSpace_and_FullMetadata.json` and its slot in the annotatable text
 space is empty for all 27 records, so no annotation in this analysis derives
@@ -44,7 +44,7 @@ wrong fails silently rather than erroring, in both directions:
   presents as empty model columns rather than as an error.
 
 The model sets are keyed by PXD accession while every human set is keyed by
-PMID. `EuBIC-annotation/pxd_pmid_mapping.csv` was derived by matching manuscript
+PMID. `data/human_annotation/pxd_pmid_mapping.csv` was derived by matching manuscript
 text, verified one-to-one across all 27, and is committed rather than recomputed
 (`pxd_to_pmid`). One pair, PXD019394 to 21183079, had weak text overlap and was
 confirmed by title against the PRIDE metadata.

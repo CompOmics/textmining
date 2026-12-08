@@ -3,7 +3,6 @@ from pathlib import Path
 from agents.biological_agent import BiologicalAgent
 from agents.technical_agent import TechnicalAgent
 from agents.experimental_agent import ExperimentalDesignAgent
-from agents.experimental_agent import ExperimentalDesignAgent
 from agents.integration_agent import IntegrationAgent
 from core.reproducibility import set_seed, get_reproducibility_info
 import json

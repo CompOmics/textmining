@@ -12,7 +12,6 @@ from typing import Dict, List, Tuple, Optional, Any
 import numpy as np
 
 from .ontology import OntologyGraph, OntologyNode
-from .ontology import OntologyGraph, OntologyNode
 from .config import NormalizationConfig
 
 logger = logging.getLogger(__name__)

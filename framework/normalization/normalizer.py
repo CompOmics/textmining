@@ -4,6 +4,7 @@ Term normalization against ontologies.
 
 import re
 import logging
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Any
 

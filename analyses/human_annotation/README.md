@@ -10,23 +10,19 @@ harmonised-consensus verification, the Gwet AC1 alternative and the
 manual-review audit sample were all removed, along with the tables and scripts
 that fed only them.
 
-**`git log` does not have them.** Those files were staged but never committed,
-so the removal leaves no history to recover from. A full copy of the directory
-as it stood before the reduction is at `~/HumanAnnotation_removed_20260904/`.
-Delete that once you are satisfied nothing is needed from it.
 
 ## Where the data comes from
 
-Every number derives from `EuBIC-annotation/` at the repository root and from
+Every number derives from `data/human_annotation/` and from
 nothing else. `scripts/common.py` reads the `.ann` files directly.
 
 | Source | Contents |
 |---|---|
-| `EuBIC-annotation/SingleHuman/` | one expert, all 27 manuscripts |
-| `EuBIC-annotation/MultiHuman/` | eight annotators in overlapping batches |
-| `EuBIC-annotation/HarmonizedHuman/` | reconciled consensus |
-| `EuBIC-annotation/s0_model_iaa_27/final_annotations/` | Qwen3.8-27B, Gemma 4 31B, GLM-4.7 |
-| `EuBIC-annotation/pxd_pmid_mapping.csv` | PXD to PMID, needed because the model sets are keyed by accession |
+| `data/human_annotation/SingleHuman/` | one expert, all 27 manuscripts |
+| `data/human_annotation/MultiHuman/` | eight annotators in overlapping batches |
+| `data/human_annotation/HarmonizedHuman/` | reconciled consensus |
+| `data/human_annotation/s0_model_iaa_27/final_annotations/` | Qwen3.8-27B, Gemma 4 31B, GLM-4.7 |
+| `data/human_annotation/pxd_pmid_mapping.csv` | PXD to PMID, needed because the model sets are keyed by accession |
 
 Note what the annotators saw: PMC abstract and methods prose only. The PRIDE
 metadata in that corpus is attached as structured CvParam entities and was never
@@ -41,18 +37,18 @@ matters to any model-versus-human claim built on top of it.
 ```
 scripts/     common.py          loading, kappa, SapBERT, decomposition
              build_tables.py    .ann files    -> results/*.csv + figure1_stats.json
-             build_figure1.py   results/*.csv -> figures/manuscript_figure1/
+             draw_figures.py   results/*.csv -> figures/
 results/     the seven tables behind the figure, and the stats it annotates itself with
-figures/manuscript_figure1/figure1.png     the composite, the manuscript figure
-figures/manuscript_figure1/panels/*.png    each panel alone, for talks
+figures/figure1.png     the composite, the manuscript figure
+figures/panels/*.png    each panel alone, for talks
 ```
 
 Run in order. `build_tables.py` needs SapBERT and takes a few minutes;
-`build_figure1.py` recomputes nothing and is instant.
+`draw_figures.py` recomputes nothing and is instant.
 
 ```
-python final_analyses/HumanAnnotation/scripts/build_tables.py
-python final_analyses/HumanAnnotation/scripts/build_figure1.py
+python analyses/human_annotation/scripts/build_tables.py
+python analyses/human_annotation/scripts/draw_figures.py
 ```
 
 Every table feeds a panel. Nothing else is computed.
@@ -180,7 +176,7 @@ whole rater.
 
 ## The model columns
 
-Three model sets from `EuBIC-annotation/s0_model_iaa_27/final_annotations/`.
+Three model sets from `data/human_annotation/s0_model_iaa_27/final_annotations/`.
 Integrating them needed four fixes, each of which would have failed silently:
 
 1. **Delimiter.** Model `.ann` files separate T-line fields with `|||`, not tabs.
@@ -195,7 +191,7 @@ Integrating them needed four fixes, each of which would have failed silently:
 3. **GPT dropped.** The EuBIC-era GPT set is superseded by the three pinned
    models, its version was never recorded, and it depressed the model-model
    figure: including it gave 0.55 where the three current models give 0.69. The
-   files remain in `EuBIC-annotation/GPT/`; remove the name from
+   files remain in `data/human_annotation/GPT/`; remove the name from
    `EXCLUDE_IDENTITIES` in `common.py` to bring it back.
 4. **Role.** `pair_category()` classified anything unrecognised as a MultiHuman
    annotator, so the models would have been counted as humans and contaminated

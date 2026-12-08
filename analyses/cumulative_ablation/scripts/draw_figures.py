@@ -1,5 +1,5 @@
 """Draw Figure 2 (main) and Figure S2 (entity level) from the tables built by
-rescore_replicates.py, build_figure2.py and build_error_analysis.py.
+rescore_replicates.py, build_tables.py and build_error_analysis.py.
 
 Main figure
   a  overall F1 per arm                     b  overall Lin IC per arm

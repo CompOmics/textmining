@@ -4,17 +4,16 @@ An agentic pipeline for extracting and normalizing metadata from scientific manu
 
 ## Quick Start
 
+The environment is defined at the repository root (`pyproject.toml`, `uv.lock`).
+
 ```bash
-# Clone the repository
-git clone https://github.com/CompOmics/agentic-metadata.git
-cd agentic-metadata/extraction_framework
+# From the repository root: install the pinned environment
+uv sync --frozen
+source .venv/bin/activate
 
-# Run setup (creates venv, installs deps, downloads ontologies)
-# Requires 'faiss-cpu' for high-performance indexing
-./setup.sh
-
-# Activate environment and run
-source venv/bin/activate
+# Download ontologies (once), then run the framework
+cd framework
+python -m normalization.download
 python main.py all --input /path/to/documents/
 ```
 
@@ -137,45 +136,18 @@ This updates the live FAISS index (new vector appended immediately) and persists
 
 ## Installation
 
-### Option 1: Automated Setup (Recommended)
+From the repository root:
 
 ```bash
-# Clone and enter directory
-git clone https://github.com/CompOmics/agentic-metadata.git
-cd agentic-metadata/extraction_framework
-
-# Run the setup script
-./setup.sh
-
-# For full setup including pre-built indices (~10 min):
-./setup.sh --full
-
-# For quick setup (skip large ontologies like ChEBI):
-./setup.sh --quick
+uv sync --frozen                     # pinned environment from uv.lock, Python 3.11
+source .venv/bin/activate
+cd framework
+python -m normalization.download     # download ontologies into framework/ontologies/
+python -m normalization.build_index  # optional, ~10 min; otherwise built on first --normalize run
 ```
 
-### Option 2: Manual Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/CompOmics/agentic-metadata.git
-cd agentic-metadata/extraction_framework
-
-# Create virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# Install dependencies
-# Includes faiss-cpu for indexing and requests for robust downloads
-pip install -r requirements.txt
-
-# Download ontologies
-python -m normalization.download
-
-# Build ontology indices (optional, ~10 min)
-# Indices are also built automatically on first --normalize run
-python -m normalization.build_index
-```
+Without uv: `pip install -r requirements-frozen.txt` gives the main pins, but only
+`uv.lock` pins every transitive dependency.
 
 ### Disk Space Requirements
 
@@ -190,8 +162,8 @@ python -m normalization.build_index
 For reproducible results (e.g., for paper experiments):
 
 ```bash
-# Use frozen dependencies with exact version pins
-pip install -r requirements-frozen.txt
+# Use the locked environment (repository root)
+uv sync --frozen
 
 # Run with explicit seed
 python main.py all --input ./docs --seed 42
@@ -203,7 +175,7 @@ python main.py all --input ./docs --seed 42
 ```
 
 **Reproducibility features:**
-- `requirements-frozen.txt`: Exact version pins for all dependencies
+- `uv.lock` (repository root): exact versions of all dependencies
 - `--seed N`: Set random seed via CLI (overrides config)
 - `--no-seed`: Disable seeding for non-deterministic mode
 - Automatic seeding of Python, NumPy, and PyTorch
@@ -306,62 +278,36 @@ When using `--integrate`, conflicts between PRIDE descriptors and automated tool
 
 ## Benchmarking
 
-The `benchmark_data/` directory contains a full SDRF-based benchmark pipeline. It evaluates extraction accuracy by comparing LLM outputs against SDRF ground truth using multi-tier semantic matching.
+The SDRF benchmark lives in `scripts/benchmark/` (code) and `data/benchmark/` (the
+107 training and 30 test datasets). It compares the extracted metadata with the
+SDRF-Proteomics annotations using the five-level matcher in `benchmark/semantic_matcher.py`.
 
 ```bash
-# Run benchmark on the 12-PXD test set
-CUDA_VISIBLE_DEVICES="" python benchmark_data/run_sdrf_benchmark.py \
-  --input-dir test_set
-
-# Run on new test set with integration agent (18 PXDs)
-CUDA_VISIBLE_DEVICES="" python benchmark_data/run_sdrf_benchmark.py \
-  --input-dir new_test_set \
-  --integrate --runassessor-dir /path/to/aggregated_results \
-  --skip-conversion
-
-# Re-evaluate without re-extracting (for prompt/evaluation changes)
-CUDA_VISIBLE_DEVICES="" python benchmark_data/run_sdrf_benchmark.py \
-  --input-dir test_set --skip-extraction --skip-conversion
+# From the repository root
+CUDA_VISIBLE_DEVICES="" python scripts/benchmark/run_sdrf_benchmark.py --input-dir test_set
+CUDA_VISIBLE_DEVICES="" python scripts/benchmark/run_sdrf_benchmark.py --input-dir test_set --skip-extraction --skip-conversion
 ```
 
-See [`benchmark_data/README.md`](benchmark_data/README.md) for full documentation.
+See [`scripts/benchmark/README.md`](../scripts/benchmark/README.md) for all options.
 
 ## Project Structure
 
 ```
-extraction_framework/
+framework/
 ├── config.yaml             # Centralized configuration
-├── main.py                 # Pipeline entry point
-├── setup.sh                # First-run setup script
-├── run_pipeline.sh         # Pipeline runner with checks
-├── requirements.txt        # Python dependencies
+├── configs/                # Model server configurations (vLLM) and runtime pins
+├── main.py                 # Pipeline entry point (agent-by-agent CLI)
+├── run.sh, run_pipeline.sh # Convenience runners
+├── docetl_pipeline/        # DocETL pipelines (production extraction)
+├── production/             # Sharding and repair utilities for the production run
+├── slurm/                  # SLURM job scripts used on the cluster (set HAMLET_ROOT)
 ├── agents/                 # Extraction agents
-│   ├── biological_agent.py
-│   ├── technical_agent.py
-│   ├── experimental_agent.py
-│   ├── integration_agent.py
-│   └── normalization_agent.py
-├── core/                   # Core modules
-│   ├── extractor.py
-│   ├── llm.py
-│   └── prompts.py
-├── normalization/          # Ontology normalization
-│   ├── config.py
-│   ├── normalizer.py
-│   ├── ontology.py
-│   ├── index.py
-│   ├── download.py
-│   └── build_index.py
-├── benchmark_data/         # SDRF benchmark pipeline
-│   ├── run_sdrf_benchmark.py
-│   ├── sdrf_to_golden.py
-│   ├── annotation_to_golden.py
-│   ├── matched/            # 107 train PXDs (SDRF + manuscript)
-│   ├── test_set/           # 12 test PXDs
-│   └── new_test_set/       # 18 new test PXDs (annotation JSON)
+├── core/                   # Extractor, LLM wrapper, prompts, field mappings, logging
+├── normalization/          # Ontology normalization (SapBERT, FAISS)
+├── benchmark/              # Five-level semantic matcher
 ├── validation/             # Output validation
-│   └── validator.py
-├── ontologies/             # Ontology files (gitignored)
+├── tests/                  # pytest suite
+├── ontologies/             # Ontology files (downloaded, gitignored)
 └── ontology_cache/         # Cached indices (gitignored)
 ```
 

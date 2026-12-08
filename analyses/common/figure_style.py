@@ -1,7 +1,7 @@
 """One palette and one style for every manuscript figure.
 
 Import from any figure script:
-    sys.path.insert(0, str(REPO / "final_analyses")); from figure_style import *
+    sys.path.insert(0, str(REPO / "analyses" / "common")); from figure_style import *
 
 Rules: agents (biological / technical / experimental design) always use
 AGENT; models always MODEL; input sources always SOURCE; matcher tiers TIER;
