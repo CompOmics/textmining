@@ -389,37 +389,37 @@ class TestLabelNormalization:
     """Tests for _normalize_label_value()."""
     
     def test_tmt_6plex(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         result = _normalize_label_value("TMT126; TMT127; TMT128; TMT129; TMT130; TMT131")
         assert result == "TMT 6-plex"
     
     def test_tmt_10plex(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         channels = "; ".join([f"TMT{i}" for i in range(126, 136)])
         result = _normalize_label_value(channels)
         assert result == "TMT 10-plex"
     
     def test_itraq_4plex(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         result = _normalize_label_value("iTRAQ114; iTRAQ115; iTRAQ116; iTRAQ117")
         assert result == "iTRAQ 4-plex"
     
     def test_silac(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         result = _normalize_label_value("SILAC heavy; SILAC light")
         assert result == "SILAC"
     
     def test_label_free_unchanged(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         result = _normalize_label_value("label-free")
         assert result == "label-free"
     
     def test_none_passthrough(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         assert _normalize_label_value(None) is None
     
     def test_empty_passthrough(self):
-        from benchmark_data.run_sdrf_benchmark import _normalize_label_value
+        from run_sdrf_benchmark import _normalize_label_value
         assert _normalize_label_value("") == ""
 
 

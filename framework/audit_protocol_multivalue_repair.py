@@ -12,7 +12,7 @@ from pathlib import Path
 HAMLET = Path(__file__).resolve().parents[2]
 INPUT_ROOT = HAMLET / "textmining/production_inputs/abstract_methods_pride_protocols_1737_8shards"
 OUTPUT_ROOT = HAMLET / "textmining/framework/production_outputs/qwen3_8_27b_abstract_methods_pride_protocols_multivalue_1737"
-AUDITOR = HAMLET / "textmining/audit_multivalue_outputs.py"
+AUDITOR = HAMLET / "textmining/scripts/audit_multivalue_outputs.py"
 AGENTS = ("BiologicalAgent", "TechnicalAgent", "ExperimentalDesignAgent")
 
 

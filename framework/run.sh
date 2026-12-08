@@ -1,2 +1,5 @@
 #!/bin/bash
-/media/volume/bert_training_data_models/llama/reann/bin/python3 main.py "$@"
+# Run the extraction CLI from framework/ with the active Python environment.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+python main.py "$@"

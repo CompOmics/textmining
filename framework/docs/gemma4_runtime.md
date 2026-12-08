@@ -37,7 +37,7 @@ Before submitting a Gemma annotation job, source:
 source textmining/framework/configs/gemma4_runtime.env
 ```
 
-Then submit `smoke_docetl_b300.sbatch` with explicit `INPUT_PATH` and
+Then submit `slurm/smoke_docetl_b300.sbatch` with explicit `INPUT_PATH` and
 `OUTPUT_PATH`. The job script automatically applies the compatibility layer,
 text-only mode, and Triton attention backend when those exported settings are
 present. Do not run Gemma through the base image without the runtime settings.
