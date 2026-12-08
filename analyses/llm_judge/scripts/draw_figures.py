@@ -540,4 +540,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+    from provenance import run_manifest
+
+    # field_level.csv and reference_resolution.csv are read at import time
+    with run_manifest(__file__, inputs=[RES / "field_level.csv", RES / "reference_resolution.csv"]):
+        main()

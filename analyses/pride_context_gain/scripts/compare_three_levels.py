@@ -277,5 +277,12 @@ def main():
     print(json.dumps({k:v for k,v in summary.items() if not k.endswith('sha256')}, indent=2), flush=True)
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+    from provenance import run_manifest
+
+    with run_manifest(__file__):
+        main()

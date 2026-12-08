@@ -180,4 +180,11 @@ def draw(e1, e2, e3, lf, conf):
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+    from provenance import run_manifest
+
+    with run_manifest(__file__):
+        main()

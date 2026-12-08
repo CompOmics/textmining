@@ -36,45 +36,59 @@ def prf(df):
     return p, r, f1
 
 
-f1_data = {ag: [] for ag in AGENT_LABELS}
-for model in MODELS:
-    df = pd.read_csv(BASE / f"reports_test_v2_{model}_nopride" / "sdrf_benchmark_detailed.csv")
-    for ag_src, ag_lbl in zip(AGENTS_SRC, AGENT_LABELS[:3]):
-        _, _, f1 = prf(df[df["agent"] == ag_src])
-        f1_data[ag_lbl].append(f1)
-    _, _, f1 = prf(df)
-    f1_data["Overall"].append(f1)
-pd.DataFrame(f1_data, index=[l.replace("\n", " ") for l in MODEL_LABELS]).round(3).to_csv(OUT / "f1_all_models.csv")
-print(pd.DataFrame(f1_data, index=[l.replace("\n", " ") for l in MODEL_LABELS]).round(3).to_string())
 
-n_agents = len(AGENT_LABELS)
-n_models = len(MODELS)
-x        = np.arange(n_agents)
-w        = 0.12
-offsets  = np.linspace(-(n_models - 1) / 2, (n_models - 1) / 2, n_models) * w
+def main():
+    """Compute per-agent F1 for each model and draw the grouped bar chart."""
+    f1_data = {ag: [] for ag in AGENT_LABELS}
+    for model in MODELS:
+        df = pd.read_csv(BASE / f"reports_test_v2_{model}_nopride" / "sdrf_benchmark_detailed.csv")
+        for ag_src, ag_lbl in zip(AGENTS_SRC, AGENT_LABELS[:3]):
+            _, _, f1 = prf(df[df["agent"] == ag_src])
+            f1_data[ag_lbl].append(f1)
+        _, _, f1 = prf(df)
+        f1_data["Overall"].append(f1)
+    pd.DataFrame(f1_data, index=[l.replace("\n", " ") for l in MODEL_LABELS]).round(3).to_csv(OUT / "f1_all_models.csv")
+    print(pd.DataFrame(f1_data, index=[l.replace("\n", " ") for l in MODEL_LABELS]).round(3).to_string())
 
-fig, ax = plt.subplots(figsize=(13, 5.5))
-fig.suptitle("Benchmark F1 scores — all models, 30-PXD test set",
-             fontsize=13, fontweight="bold")
+    n_agents = len(AGENT_LABELS)
+    n_models = len(MODELS)
+    x        = np.arange(n_agents)
+    w        = 0.12
+    offsets  = np.linspace(-(n_models - 1) / 2, (n_models - 1) / 2, n_models) * w
 
-for i, (label, color) in enumerate(zip(MODEL_LABELS, COLORS)):
-    f1s = [f1_data[ag][i] for ag in AGENT_LABELS]
-    ax.bar(x + offsets[i], f1s, w, label=label, color=color, alpha=0.88,
-           edgecolor="white", lw=0.4)
+    fig, ax = plt.subplots(figsize=(13, 5.5))
+    fig.suptitle("Benchmark F1 scores — all models, 30-PXD test set",
+                 fontsize=13, fontweight="bold")
 
-ax.set_xticks(x)
-ax.set_xticklabels(AGENT_LABELS, fontsize=11)
-ax.set_ylabel("F1 Score", fontsize=11)
-ymin = min(min(v) for v in f1_data.values())
-ax.set_ylim(max(0.0, np.floor((ymin - 0.05) * 10) / 10), 1.02)
-ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.2f}"))
-ax.legend(fontsize=9, ncol=6, loc="lower center", bbox_to_anchor=(0.5, -0.18), frameon=True)
-ax.spines[["top", "right"]].set_visible(False)
-ax.yaxis.grid(True, alpha=0.3, ls="--")
-ax.set_axisbelow(True)
-ax.axvline(2.5, color="grey", lw=0.8, ls=":", alpha=0.6)
+    for i, (label, color) in enumerate(zip(MODEL_LABELS, COLORS)):
+        f1s = [f1_data[ag][i] for ag in AGENT_LABELS]
+        ax.bar(x + offsets[i], f1s, w, label=label, color=color, alpha=0.88,
+               edgecolor="white", lw=0.4)
 
-plt.tight_layout()
-out = FIG / "plots_all_models_f1.png"
-plt.savefig(out, dpi=150, bbox_inches="tight")
-print(f"Saved: {out}")
+    ax.set_xticks(x)
+    ax.set_xticklabels(AGENT_LABELS, fontsize=11)
+    ax.set_ylabel("F1 Score", fontsize=11)
+    ymin = min(min(v) for v in f1_data.values())
+    ax.set_ylim(max(0.0, np.floor((ymin - 0.05) * 10) / 10), 1.02)
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.2f}"))
+    ax.legend(fontsize=9, ncol=6, loc="lower center", bbox_to_anchor=(0.5, -0.18), frameon=True)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.yaxis.grid(True, alpha=0.3, ls="--")
+    ax.set_axisbelow(True)
+    ax.axvline(2.5, color="grey", lw=0.8, ls=":", alpha=0.6)
+
+    plt.tight_layout()
+    out = FIG / "plots_all_models_f1.png"
+    plt.savefig(out, dpi=150, bbox_inches="tight")
+    print(f"Saved: {out}")
+
+
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+    from provenance import run_manifest
+
+    with run_manifest(__file__):
+        main()
