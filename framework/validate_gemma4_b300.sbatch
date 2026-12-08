@@ -6,11 +6,11 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=256G
 #SBATCH --time=00:30:00
-#SBATCH --output=/data/groups/cmb/lennart.martens/HAMLET/textmining/framework/logs/%x-%j.out
+#SBATCH --output=%x-%j.out
 
 set -euo pipefail
 
-PROJECT=/data/groups/cmb/lennart.martens/HAMLET
+PROJECT="${HAMLET_ROOT:?Set HAMLET_ROOT to the HAMLET project directory}"
 FRAMEWORK="$PROJECT/textmining/framework"
 source "$PROJECT/project_env.sh"
 source "$FRAMEWORK/configs/gemma4_runtime.env"

@@ -7,11 +7,11 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=256G
 #SBATCH --time=02:00:00
-#SBATCH --output=/data/groups/cmb/lennart.martens/HAMLET/textmining/framework/logs/%x-%A_%a.out
+#SBATCH --output=%x-%A_%a.out
 
 set -euo pipefail
 
-PROJECT=/data/groups/cmb/lennart.martens/HAMLET
+PROJECT="${HAMLET_ROOT:?Set HAMLET_ROOT to the HAMLET project directory}"
 FRAMEWORK="$PROJECT/textmining/framework"
 REPAIR_ROOT="$PROJECT/textmining/repair_inputs/qwen3_8_27b_abstract_methods_pride_1737_missing"
 MANIFEST="$REPAIR_ROOT/task_manifest.tsv"

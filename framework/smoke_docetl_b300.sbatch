@@ -6,13 +6,13 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=256G
 #SBATCH --time=04:00:00
-#SBATCH --output=/data/groups/cmb/lennart.martens/HAMLET/textmining/framework/logs/docetl-smoke-%x-%A_%a.out
+#SBATCH --output=docetl-smoke-%x-%A_%a.out
 
 set -euo pipefail
 
 JOB_START_EPOCH=$(date +%s)
 
-PROJECT=/data/groups/cmb/lennart.martens/HAMLET
+PROJECT="${HAMLET_ROOT:?Set HAMLET_ROOT to the HAMLET project directory}"
 FRAMEWORK="$PROJECT/textmining/framework"
 SIF="${VLLM_SIF:-$PROJECT/containers/vllm-openai-v0.27.1.sif}"
 INPUT="${INPUT_PATH:-$PROJECT/textmining/agentic-benchmark/benchmark_data/test_set}"

@@ -4,11 +4,11 @@
 #SBATCH --partition=gpu_short
 #SBATCH --gres=gpu:l40s:1
 #SBATCH --time=1-00:00:00
-#SBATCH --output=/data/groups/cmb/lennart.martens/HAMLET/textmining/framework/logs/ontology-index-%j.out
+#SBATCH --output=ontology-index-%j.out
 
 set -euo pipefail
 
-PROJECT=/data/groups/cmb/lennart.martens/HAMLET
+PROJECT="${HAMLET_ROOT:?Set HAMLET_ROOT to the HAMLET project directory}"
 FRAMEWORK="$PROJECT/textmining/framework"
 
 module load Python/3.11.3-GCCcore-12.3.0

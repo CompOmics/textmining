@@ -31,10 +31,12 @@ except ImportError:
     from deepeval.test_case import LLMTestCaseParams
 
 
-DATA_ROOT = "/Users/fateme/Desktop/ncems_Tine_judge/NLP_train_test"
+# Paths default to this repository; override with environment variables or --data-root/--outdir.
+_HERE = Path(__file__).resolve().parent
+DATA_ROOT = os.environ.get("HAMLET_JUDGE_DATA_ROOT", str(_HERE / "NLP_traintest"))
 SPLIT = "train_set"
 SDRF_DIR = ""
-RESULTS_ROOT = "/Users/fateme/Desktop/ncems_Tine_judge/deepeval_proteomics_results"
+RESULTS_ROOT = os.environ.get("HAMLET_JUDGE_RESULTS_ROOT", str(_HERE / "deepeval_proteomics_results"))
 EVALUATION_MODEL = "google/gemma-4-31b-it"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 MODEL_TEMPERATURE = 0
