@@ -31,8 +31,8 @@ except ImportError:
     from deepeval.test_case import LLMTestCaseParams
 
 
-DATA_ROOT = "/Users/fateme/Desktop/ncems_Tine_judge/NLP_train_test"
-SPLIT = "train_set"
+DATA_ROOT = "/Users/fateme/Desktop/ncems_Tine_judge/run5/NLP_train_test_5/"
+SPLIT = "train"
 SDRF_DIR = ""
 RESULTS_ROOT = "/Users/fateme/Desktop/ncems_Tine_judge/deepeval_proteomics_results"
 EVALUATION_MODEL = "google/gemma-4-31b-it"
@@ -48,9 +48,15 @@ SHOW_DEEPEVAL_BANNER = True
 THREAD_STACK_MB = 256
 MAX_RETRIES = 3
 RETRY_DELAY = 2
+TRANSIENT_MAX_RETRIES = 8
+TRANSIENT_BASE_WAIT = 10
+TRANSIENT_MAX_WAIT = 120
+ERROR_RETRY_ROUNDS = 2
+ERROR_RETRY_WAIT = 60
+RESUME = True
 CACHE_ENABLED = True
 
-PROMPT_VERSION = "proteomics_sdrf_judge_v3"
+PROMPT_VERSION = "proteomics_sdrf_judge_v4"
 RECOVER_MISSED = True
 
 SDRF_ADD_MISSING_COLUMNS = False
@@ -65,6 +71,8 @@ LIMIT: int | None = None
 DEDUP_MIN_CHARS = 200
 MAX_EXAMPLE_RUNS = 8
 _thread_local = threading.local()
+_FATAL_ERROR = ""
+_FATAL_LOCK = threading.Lock()
 
 #field definitions one field per kind of SDRF column
 
@@ -96,7 +104,7 @@ _FIELD_GROUPS = [
         ("disease_state",
          'Disease of the subjects or material of the runs carrying this value ("colorectal '
          'cancer", "type 2 diabetes"). The SDRF term for healthy subjects is "normal". Other '
-         'wording for healthy ("Normal healthy", "healthy") is a format error. In a case versus '
+         'wording for healthy ("Normal healthy", "healthy") is equivalent and right. In a case versus '
          'control study cases carry the disease and controls "normal". For a cell line the disease '
          'of origin may be inferred (HeLa cervical adenocarcinoma, MCF-7 breast adenocarcinoma, '
          'A549 lung adenocarcinoma, K562 chronic myeloid leukemia, Jurkat acute T cell leukemia, '
@@ -130,9 +138,12 @@ _FIELD_GROUPS = [
     ]),
     ("TECHNICAL MASS SPECTROMETRY", [
         ("labeling",
-         'Label of the runs carrying this value. "label free sample" is the SDRF term for label '
-         'free runs. "label-free", "label free" and "LFQ" are equivalent wording. A labelled run '
-         'carries its channel ("TMT126", "SILAC heavy"). A label that was not used is wrong.'),
+         'Label or quantification strategy of the runs carrying this value. The label technology '
+         'as the paper names it ("TMT", "TMT 10-plex", "TMTpro 16plex", "iTRAQ 4plex", "SILAC", '
+         '"dimethyl") is right and complete (HIGH). A channel ("TMT126", "SILAC heavy") is also '
+         'right but never required. "label free sample" is the SDRF term for label free runs. '
+         '"label-free", "label free" and "LFQ" are equivalent wording. A label that was not used '
+         'is wrong.'),
         ("instrument",
          'Model of the primary LC MS/MS mass spectrometer ("Q Exactive Plus", "LTQ Orbitrap '
          'Velos", "Orbitrap Fusion Lumos", "timsTOF Pro"). The NT term is judged, the AC accession '
@@ -183,14 +194,24 @@ _FIELD_GROUPS = [
         ("acquisition_method",
          'MS acquisition scheme: "DDA", "DIA", "PRM", "SRM" or "MRM". May be inferred from a named '
          'strategy (data dependent, top N, decision tree or neutral loss triggered acquisition give '
-         '"DDA". SWATH gives "DIA").'),
+         '"DDA". SWATH gives "DIA"). A description of the scheme ("data-dependent mode", "data '
+         'dependent acquisition", "data-independent acquisition", "top 10 method") is equivalent '
+         'to its term and is right and complete (HIGH). Never correct it to the abbreviation.'),
         ("technology_type",
-         '"proteomic profiling by mass spectrometry" is the SDRF term for MS based proteomics. '
-         '"bottom-up proteomics" and "shotgun proteomics" are equivalent for a digested DDA or DIA '
-         'workflow. May be inferred from the workflow.'),
+         'MS based technology of the study. "proteomic profiling by mass spectrometry" is the SDRF '
+         'term for MS based proteomics. "bottom-up proteomics" and "shotgun proteomics" are '
+         'equivalent for a digested DDA or DIA workflow. A specific MS technology that the paper '
+         'names and uses for the analysed samples ("hydrogen-deuterium exchange mass '
+         'spectrometry", "cross-linking mass spectrometry", "top-down proteomics", "targeted '
+         'proteomics", "affinity purification mass spectrometry") is also right for this field '
+         '(HIGH). May be inferred from the workflow.'),
         ("modification",
-         'ONE modification set in the database search, as an SDRF cell "NT=<name>;AC=<UNIMOD '
-         'id>;TA=<residues>" or "PP=<position>" and "MT=<Fixed or Variable>". Compare with the '
+         'ONE modification set in the database search. A plain name as the paper or common usage '
+         'writes it ("oxidized Met", "Oxidation (M)", "carbamidomethylation of cysteine", '
+         '"Phospho (STY)") and an SDRF cell "NT=<name>;AC=<UNIMOD id>;TA=<residues>" or '
+         '"PP=<position>" with "MT=<Fixed or Variable>" are both right and complete (HIGH) when '
+         'the paper searched that modification. Residues, position and MT status are optional: '
+         'judge them only when the cell states them. Compare with the '
          'search parameters the paper prints, including modifications added in an additional '
          'search ("also searched with the addition of Phospho Y" makes Phospho Y a searched '
          'modification). HALLUCINATED (rule A) ONLY when the named modification (NT) is not '
@@ -393,6 +414,8 @@ JSON input fields:
 One value describes ALL the runs listed with it. Judge whether it is right for those
 runs. Other runs may carry other values of the same column. That is normal when the
 study has groups (cases and controls, two fragmentation schemes).
+The SDRF may hold one row for the whole dataset. Then every value is a study level value:
+judge whether it is right for the study.
 
 =================================================================
 TASK TYPE: "verify_runs"   (one per run column, judged as a whole)
@@ -417,6 +440,14 @@ values of a field (CID and ETD in one decision tree run, two proteases, the two 
 of a hybrid instrument), a cell naming ONE value that those runs used is right and
 complete. It is HIGH. Never mark it incomplete and never correct it to a list. A cell is
 wrong only when its value was not used for those runs.
+
+FORMAT IS NEVER AN ERROR. A value that is true for the analysed samples, stated in the
+paper or an allowed inference, and complete in content is HIGH, whatever its form: free
+text or SDRF controlled term, abbreviation or description ("data-dependent mode" for
+DDA), plain name or NT=...;TA=...;MT=... key-value cell, with or without a channel, an
+accession, a unit style or a vendor name. Never use MEDIUM or LOW only because a value is
+not in the SDRF format, is not a controlled term, or is not written per run or per
+channel.
 
 =================================================================
 SCOPE
@@ -466,11 +497,11 @@ CORE EVALUATION QUESTIONS (answer in order)
                   passing mention is VALUE_CORRECT: no with HALLUCINATED: no (rule D).
                   Examples: the host erythrocytes as organism part of a cultured
                   parasite, a MALDI instrument used for spot checks as instrument.
-4. COMPLETENESS   Does the value follow the format of its definition? A cell is complete
-                  when it holds everything its own definition asks for (for a
-                  modification its residues or position and its MT status). A cell that
-                  names one of several values used by those runs is complete (ONE VALUE
-                  PER CELL).
+4. COMPLETENESS   Does the value hold all of its content? It is complete when it names
+                  the item as fully as the paper does. Form, controlled terms, the SDRF
+                  key-value format, the MT status of a modification, a label channel and
+                  the unit style are never completeness issues. A cell that names one of
+                  several values used by those runs is complete (ONE VALUE PER CELL).
 
 =================================================================
 VERDICT RULES
@@ -484,13 +515,8 @@ LOW     use when ANY of:
       from the paper.
 
 MEDIUM  use when the type is correct and the item is right and supported but the value
-        has a CLEAR error that the field definition names and that the paper lets you
-        fix exactly:
-  (a) FORMAT: right content in the wrong form ("Normal healthy" for "normal", a
-      description where a plain number is required).
-  (b) INCOMPLETE: a part that the cell's own definition requires is missing (a
-      modification without its MT status). Naming one of several values used by the
-      runs is NOT incomplete (ONE VALUE PER CELL).
+        has a CLEAR error in its CONTENT that the paper lets you fix exactly. The form of
+        the value is never a MEDIUM reason (FORMAT IS NEVER AN ERROR):
   (c) DRIFT: a different model or term of the same family than the paper prints ("Q
       Exactive" when the paper prints "Q Exactive Plus").
   (d) WRONG DETAIL: the right item with one wrong detail that the paper prints
@@ -510,7 +536,8 @@ MEDIUM  use when the type is correct and the item is right and supported but the
   way, choose LOW when the value is wrong as written and HIGH when it is acceptable.
 
 HIGH    use when the type is correct, the content is supported, it is right for the runs
-        that carry it, it follows the field format and it is complete.
+        that carry it and it is complete in content. Its form does not matter: a true,
+        stated and complete value is always HIGH.
 
 =================================================================
 KEEP CORRECT VALUES AS THEY ARE
@@ -521,8 +548,9 @@ right value into a wrong one. So:
   worded it differently.
   When the paper can be read in more than one way, keep the SDRF value.
   Never use MEDIUM to swap a synonym, to change the case, to add a vendor name, to turn
-  one value into a list, to replace an SDRF controlled term by a method name or to add
-  details that the definition does not require.
+  one value into a list, to replace an SDRF controlled term by a method name, to rewrite a
+  description as a controlled term, to rewrite a plain name as an NT=...;MT=... cell or to
+  add details that the definition does not require.
 
 =================================================================
 NEVER A REASON TO DOWNGRADE
@@ -538,6 +566,13 @@ NEVER A REASON TO DOWNGRADE
   The same quantity in another unit or prefix ("0.1 uM" and "100 nM", "u" and "micro"
   for micro, "mM" and "mmol/L"). Convert before you compare numbers.
   One of several values that the runs used (ONE VALUE PER CELL).
+  A description instead of the controlled term ("data-dependent mode" and "DDA").
+  A plain modification name instead of an NT=...;TA=...;MT=... cell ("oxidized Met" and
+  "NT=Oxidation;TA=M;MT=Variable").
+  A label technology without a channel ("TMT" and "TMT126").
+  "Normal healthy", "healthy" and "normal".
+  A specific MS technology in technology_type ("hydrogen-deuterium exchange mass
+  spectrometry").
   A broader term that is still correct when the paper names nothing narrower.
   An AC accession, which is not judged.
   A value found in the abstract instead of the methods.
@@ -546,8 +581,9 @@ NEVER A REASON TO DOWNGRADE
 =================================================================
 OUTPUT FORMAT
 =================================================================
-Plain text only. No markdown, no bold, no bullets. Write each label once, in this
-order, each on its own line:
+Plain text only. No markdown, no bold, no bullets. Begin directly with TYPE CHECK and
+end with CORRECTED_VALUE. Write nothing before or after the block. Write each label once,
+in this order, each on its own line:
 
 TYPE CHECK:        <one sentence. If the type is wrong, name the correct field>
 SOURCE CHECK:      <one sentence. Where the paper states it or that it is absent>
@@ -565,16 +601,16 @@ Field meanings:
   TYPE_CORRECT      no ONLY when the value belongs to another field (rule B).
   CORRECT_TYPE_NAME a field name from the definitions list, spelled exactly.
   VALUE_CORRECT     yes when the content as written is right for this field.
-                    no for rules A, B, D and for a wrong detail (d) or choice (e).
-  VALUE_COMPLETE    no when an item that the paper gives is missing (b).
+                    no for rules A, B, D and for drift (c), a wrong detail (d) or choice (e).
+  VALUE_COMPLETE    no only when part of the content that the paper gives for this item
+                    is missing. Never for the form of the value.
   HALLUCINATED      yes ONLY when the content is absent from the paper and is not an
                     allowed inference.
   CORRECTED_VALUE   the value that replaces the candidate. Never an explanation.
 
 Typical couplings:
   HIGH                 TYPE_CORRECT yes  VALUE_CORRECT yes  VALUE_COMPLETE yes  HALLUCINATED no
-  MEDIUM format/drift  TYPE_CORRECT yes  VALUE_CORRECT yes  VALUE_COMPLETE yes  HALLUCINATED no
-  MEDIUM incomplete    TYPE_CORRECT yes  VALUE_CORRECT yes  VALUE_COMPLETE no   HALLUCINATED no
+  MEDIUM drift         TYPE_CORRECT yes  VALUE_CORRECT no   VALUE_COMPLETE yes  HALLUCINATED no
   MEDIUM wrong detail  TYPE_CORRECT yes  VALUE_CORRECT no   VALUE_COMPLETE yes  HALLUCINATED no
   LOW hallucinated     TYPE_CORRECT yes  VALUE_CORRECT no   VALUE_COMPLETE no   HALLUCINATED yes
   LOW type mismatch    TYPE_CORRECT no   VALUE_CORRECT no   VALUE_COMPLETE no   HALLUCINATED no
@@ -608,7 +644,7 @@ TRUTH CHECK:       The paper prints the Plus model.
 COMPLETENESS CHECK:Drift to the base model, fixed to the printed model.
 TYPE_CORRECT:      yes
 CORRECT_TYPE_NAME: NONE
-VALUE_CORRECT:     yes
+VALUE_CORRECT:     no
 VALUE_COMPLETE:    yes
 HALLUCINATED:      no
 VERDICT:           medium
@@ -758,20 +794,50 @@ HALLUCINATED:      no
 VERDICT:           medium
 CORRECTED_VALUE:   A_DF_1.raw = 1 | A_RNAlater_1.raw = 1 | A_FFPE_1.raw = 1
 
-Example 10. MEDIUM (a): SDRF term for healthy subjects
-field_name=disease_state, candidate_value="Normal healthy"
-paper: "two gastroenterologically healthy participants"
-TYPE CHECK:        A disease state, the right field.
-SOURCE CHECK:      Healthy participants are stated.
-TRUTH CHECK:       The subjects are healthy.
-COMPLETENESS CHECK:The SDRF term for healthy subjects is normal.
+Example 10. HIGH: a plain modification name
+field_name=modification, candidate_value="oxidized Met"
+paper: "dynamic mass shift for oxidized Met (+15.9949 Da)"
+TYPE CHECK:        A modification, the right field.
+SOURCE CHECK:      The search parameters name oxidized Met.
+TRUTH CHECK:       It was searched for these runs.
+COMPLETENESS CHECK:Complete. The NT=...;TA=...;MT=... form is not required.
 TYPE_CORRECT:      yes
 CORRECT_TYPE_NAME: NONE
 VALUE_CORRECT:     yes
 VALUE_COMPLETE:    yes
 HALLUCINATED:      no
-VERDICT:           medium
-CORRECTED_VALUE:   normal
+VERDICT:           high
+CORRECTED_VALUE:   NONE
+
+Example 11. HIGH: a description instead of the controlled term
+field_name=acquisition_method, candidate_value="data-dependent mode"
+paper: "MS2 spectra were gathered in a data-dependent mode"
+TYPE CHECK:        An acquisition scheme, the right field.
+SOURCE CHECK:      Stated in the MS methods.
+TRUTH CHECK:       The runs used data-dependent acquisition.
+COMPLETENESS CHECK:Complete. It is equivalent to DDA.
+TYPE_CORRECT:      yes
+CORRECT_TYPE_NAME: NONE
+VALUE_CORRECT:     yes
+VALUE_COMPLETE:    yes
+HALLUCINATED:      no
+VERDICT:           high
+CORRECTED_VALUE:   NONE
+
+Example 12. HIGH: a label technology without a channel
+field_name=labeling, candidate_value="TMT"
+paper: "TMTpro 16plex (Thermo) was used to label digested peptides"
+TYPE CHECK:        A label, the right field.
+SOURCE CHECK:      TMT labelling is stated.
+TRUTH CHECK:       The runs are TMT labelled.
+COMPLETENESS CHECK:Complete. A channel is not required.
+TYPE_CORRECT:      yes
+CORRECT_TYPE_NAME: NONE
+VALUE_CORRECT:     yes
+VALUE_COMPLETE:    yes
+HALLUCINATED:      no
+VERDICT:           high
+CORRECTED_VALUE:   NONE
 
 =================================================================
 FIELD DEFINITIONS
@@ -875,12 +941,12 @@ _ANNOTATION_GEVAL_CRITERIA = (
     "(3) TRUTH: is it right for the runs that carry it and for the proteomics LC MS experiment? "
     "Values from another experiment, another step, the search database or a passing mention are "
     "wrong (rule D). "
-    "(4) COMPLETENESS: does it follow the field format and hold every part its own definition "
-    "asks for? One cell holds one value: naming one of several values used by those runs is "
-    "complete. "
-    "HIGH means right field, supported, right runs, right format and complete. "
-    "MEDIUM means a clear error the paper lets you fix exactly: format, incomplete, drift, a wrong "
-    "detail or a wrong choice. CORRECTED_VALUE gives the whole fixed value in SDRF form. A value "
+    "(4) COMPLETENESS: does it hold all of its content? Form, controlled terms and the SDRF "
+    "key-value format are never errors. One cell holds one value: naming one of several values "
+    "used by those runs is complete. "
+    "HIGH means right field, supported, right runs and complete in content, whatever its form. "
+    "MEDIUM means a clear content error the paper lets you fix exactly: drift, a wrong "
+    "detail or a wrong choice. CORRECTED_VALUE gives the whole fixed value. A value "
     "that is a correct reading of the paper stays HIGH and is never reworded. "
     "LOW means hallucinated, another field or the wrong item."
 )
@@ -893,10 +959,11 @@ _ANNOTATION_GEVAL_STEPS = [
     "only where the field definition allows it. Otherwise set HALLUCINATED: yes.",
     "TRUTH CHECK: confirm that the value is right for the runs that carry it and describes the "
     "proteomics LC MS experiment, not another experiment, another step or the search database.",
-    "COMPLETENESS CHECK: compare the value with the field format. One cell holds one value, so "
-    "one of several values used by those runs is complete. Use MEDIUM with a CORRECTED_VALUE for "
-    "a format error, a missing required part, drift, a wrong detail or a wrong choice that the "
-    "paper corrects. A wrong detail of a searched item is never hallucinated.",
+    "COMPLETENESS CHECK: check that the value holds all of its content. Form, controlled terms "
+    "and the SDRF key-value format are never errors. One cell holds one value, so one of several "
+    "values used by those runs is complete. Use MEDIUM with a CORRECTED_VALUE only for drift, a "
+    "wrong detail or a wrong choice that the paper corrects. A wrong detail of a searched item "
+    "is never hallucinated.",
     "Output TYPE CHECK, SOURCE CHECK, TRUTH CHECK, COMPLETENESS CHECK, TYPE_CORRECT, "
     "CORRECT_TYPE_NAME, VALUE_CORRECT, VALUE_COMPLETE, HALLUCINATED, VERDICT and CORRECTED_VALUE.",
 ]
@@ -905,9 +972,9 @@ _EXPECTED_OUTPUT_TEXT = (
     "Assess the candidate_value against the paper text and the field definition: the right field "
     "(TYPE_CORRECT yes/no), stated in the paper or an allowed inference (HALLUCINATED yes/no), "
     "right for the runs that carry it and the proteomics LC MS experiment (VALUE_CORRECT yes/no), "
-    "complete in the field format (VALUE_COMPLETE yes/no). "
-    "Verdict: high (all pass) | medium (format, incomplete, drift, wrong detail or wrong choice "
-    "with a CORRECTED_VALUE in SDRF form) | low (hallucinated, another field or the wrong item)."
+    "complete in content (VALUE_COMPLETE yes/no), whatever its form. "
+    "Verdict: high (all pass) | medium (drift, wrong detail or wrong choice "
+    "with a CORRECTED_VALUE) | low (hallucinated, another field or the wrong item)."
 )
 
 
@@ -920,12 +987,9 @@ _PROMPT_FINGERPRINT = hashlib.sha256("|".join([
 
 _CACHE_MODEL_SLUG = EVALUATION_MODEL.replace("/", "_").replace(" ", "_")
 
-#returned by generate() when the model gave no usable answer parsed as an ERROR
-#row so the value is kept in the filtered SDRF instead of being removed
+#returned by generate() when the model gave no usable answer parsed as error row so the value is kept in the filtered SDRF instead of being removed
 _JUDGE_ERROR_SENTINEL = "JUDGE_ERROR: no usable model response after retries"
 
-
-#field level constants
 
 #normalised SDRF cells that mean no value
 _NOT_EXTRACTED_VALUES = {"", "unknown", "n/a", "na", "none", "null", "not available",
@@ -1216,7 +1280,7 @@ def _format_cell(original: str, corrected: str, key_value: bool, field: str) -> 
     return _kv_build(new)
 
 
-#thread-safe disk response cache
+#thread safe disk response cache
 
 class DiskResponseCache:
     """on disk JSON cache for LLM judge responses"""
@@ -1276,7 +1340,7 @@ class DiskResponseCache:
                 "session_hit_rate": f"{self._hits / total * 100:.1f}%" if total > 0 else "n/a"}
 
 
-#prompt-cached message builder and OpenRouter client
+#prompt cached message builder and OpenRouter client
 #
 #structure:
 #[system]  static rules + definitions        cache_control: ephemeral
@@ -1300,7 +1364,10 @@ def _build_messages(paper_text: str, entity_context: dict,
         {"role": "assistant",
          "content": ("Understood. I have read the paper text. I will judge each value against "
                      "it using the field definitions and rules in my instructions.")},
-        {"role": "user", "content": json.dumps(entity_context, indent=2, ensure_ascii=False)},
+        {"role": "user",
+         "content": ("ASSESSMENT REQUEST. Judge exactly this candidate_value and answer with the "
+                     "output block only:\n\n"
+                     + json.dumps(entity_context, indent=2, ensure_ascii=False))},
     ]
 
 
@@ -1332,8 +1399,7 @@ def _extract_text_content(raw_message) -> str:
     return ""
 
 
-#gemma sometimes returns garbled or looping text these responses are retried and
-#never cached
+#gemma sometimes returns garbled or looping text these responses are retried and never cached
 _DEGENERATE_PATTERN = re.compile(r"(- a[- ]){10,}")
 _DEGENERATE_UNICODE_PATTERN = re.compile(
     r"[\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff\u3000-\u9fff\uac00-\ud7af"
@@ -1343,8 +1409,124 @@ _DEGENERATE_UNICODE_PATTERN = re.compile(
 )
 
 
+_FATAL_CODES = {401, 402}
+_PERMANENT_CODES = {400, 403, 413, 422}
+
+
+def _is_fatal_message(text: str) -> bool:
+    low = (text or "").lower()
+    return any(w in low for w in ("insufficient credits", "insufficient_quota", "credit balance",
+                                  "requires more credits", "invalid api key", "no auth credentials",
+                                  "user not found"))
+
+
+def _api_error_kind(exc: Exception) -> str:
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(exc, openai.AuthenticationError) or status in _FATAL_CODES \
+            or _is_fatal_message(str(exc)):
+        return "fatal"
+    if status in _PERMANENT_CODES:
+        return "permanent"
+    return "transient"
+
+
+def _response_error_kind(response) -> tuple[str, str]:
+    err = getattr(response, "error", None) if response is not None else None
+    if err is None and response is not None:
+        extra = getattr(response, "model_extra", None) or {}
+        err = extra.get("error") if isinstance(extra, dict) else None
+    code = err.get("code") if isinstance(err, dict) else getattr(err, "code", None)
+    try:
+        code = int(code) if code is not None else None
+    except (TypeError, ValueError):
+        code = None
+    text = str(err) if err else ""
+    if code in _FATAL_CODES or _is_fatal_message(text):
+        return "fatal", text
+    if code in _PERMANENT_CODES:
+        return "permanent", text
+    return "transient", text
+
+
+def _set_fatal(reason: str) -> None:
+    global _FATAL_ERROR
+    with _FATAL_LOCK:
+        if not _FATAL_ERROR:
+            _FATAL_ERROR = reason
+            print(f"\n  [FATAL] {reason}\n  [FATAL] stopping: no more API calls in this run\n")
+
+
+_CHANNEL_MARKER_RE = re.compile(
+    r"<\|?(?:channel|turn|start_of_turn|end_of_turn|eos|thought)\|?>", re.IGNORECASE)
+_FOREIGN_SCRIPT_RE = re.compile(
+    r"[؀-ۿݐ-ݿऀ-෿฀-๿က-႟ᄀ-ᇿ"
+    r"぀-ヿ㐀-鿿가-힯豈-﫿]")
+_CONFUSED_RE = re.compile(
+    r"not (?:yet )?(?:been )?provided in the (?:request|prompt|input|JSON)|"
+    r"(?:user|request) has not (?:yet )?(?:been )?provided|provide the JSON|"
+    r"waiting for (?:the )?(?:JSON|user|input|request)|I am ready|I'll just wait|"
+    r"I will (?:just )?wait|no value (?:was )?provided to judge", re.IGNORECASE)
+_LABEL_NAMES = ("TYPE_CORRECT", "VALUE_CORRECT", "HALLUCINATED", "VERDICT")
+
+
+def _strip_thought_channel(text: str, expect_verdict: bool = True) -> str:
+    if not text or not _CHANNEL_MARKER_RE.search(text):
+        return text
+    parts = [p.strip() for p in _CHANNEL_MARKER_RE.split(text) if p.strip()]
+    for part in reversed(parts):
+        if (expect_verdict and "VERDICT" in part.upper()) or (not expect_verdict and "{" in part):
+            return part
+    return parts[-1] if parts else ""
+
+
+def _answer_block(text: str) -> str:
+    cleaned = _clean_for_parse(text)
+    starts = list(re.finditer(r"(?im)^[ \t]*TYPE[ _]CHECK[ \t]*:", cleaned))
+    return cleaned[starts[-1].start():] if starts else cleaned
+
+
+def _missing_labels(text: str) -> list[str]:
+    block = _answer_block(text)
+    return [lab for lab in _LABEL_NAMES
+            if not re.search(rf"(?im)^[ \t]*{lab}[ \t]*:", block)]
+
+
+def _judged_other_value(text: str, candidate: str) -> bool:
+    if not candidate:
+        return False
+    quoted = re.findall(r"candidate_value[`'\"]?\s*[:=]\s*[`'\"]?([^`'\"\n]{1,200})", text)
+    if not quoted:
+        return False
+    target = _norm(candidate)
+    return not any(_norm(q) in target or target in _norm(q) for q in quoted)
+
+
+def _is_garbled_raw(text: str, expect_verdict: bool = True) -> bool:
+    if not text:
+        return False
+    if len(_FOREIGN_SCRIPT_RE.findall(text)) >= 3:
+        return True
+    if re.search(r"/{4,}", text):
+        return True
+    return bool(expect_verdict and _CONFUSED_RE.search(text))
+
+
 def _is_degenerate_response(text: str, expect_verdict: bool = True) -> bool:
-    if not text or len(text) < 100:
+    if not text:
+        return False
+    if _is_garbled_raw(text, expect_verdict):
+        return True
+    if expect_verdict:
+        lines = [ln.strip() for ln in text.splitlines() if len(ln.strip()) >= 10]
+        if lines and max(Counter(lines).values()) >= 4:
+            return True
+        if len(re.findall(r"(?im)^[ \t(]*wait\b", text)) >= 2:
+            return True
+        if len(re.findall(r"(?im)^[ \t]*VERDICT[ \t]*:", text)) > 1:
+            return True
+    if len(text) < 100:
         return False
     if _DEGENERATE_PATTERN.search(text):
         return True
@@ -1362,7 +1544,7 @@ def _is_degenerate_response(text: str, expect_verdict: bool = True) -> bool:
     return False
 
 
-#thread-safe LLM wrapper used by GEval
+#thread safe LLM wrapper used by GEval
 
 class Gemma4OpenRouter(DeepEvalBaseLLM):
     """llm judge wrapper that routes GEval calls through OpenRouter to Gemma 4"""
@@ -1433,9 +1615,9 @@ class Gemma4OpenRouter(DeepEvalBaseLLM):
         extra_body = {"thinking": {"type": "enabled"}} if MODEL_ENABLE_THINKING else {}
         content = ""
         temperature = MODEL_TEMPERATURE
-        for attempt in range(1, MAX_RETRIES + 1):
-            wait = RETRY_DELAY * attempt
-            reason_txt = ""
+        content_attempts = transient_attempts = 0
+        while not _FATAL_ERROR:
+            reason_txt, kind = "", "content"
             try:
                 response = self.load_model().chat.completions.create(
                     model=self._model_name,
@@ -1446,9 +1628,12 @@ class Gemma4OpenRouter(DeepEvalBaseLLM):
                     timeout=REQUEST_TIMEOUT,
                 )
                 if response is None or not getattr(response, "choices", None):
-                    content, reason_txt = "", "empty/null response"
+                    kind, err_text = _response_error_kind(response)
+                    content = ""
+                    reason_txt = "empty/null response" + (f" ({err_text})" if err_text else "")
                 else:
-                    content = _extract_text_content(response.choices[0].message).strip()
+                    raw_content = _extract_text_content(response.choices[0].message).strip()
+                    content = _strip_thought_channel(raw_content, expect_verdict).strip()
                     if hasattr(response, "usage") and response.usage:
                         usage = response.usage
                         details = getattr(usage, "prompt_tokens_details", None)
@@ -1458,22 +1643,50 @@ class Gemma4OpenRouter(DeepEvalBaseLLM):
                               f"cached_prompt={cached_tokens:,}")
                     if not content:
                         reason_txt = "empty text content"
-                    elif _is_degenerate_response(content, expect_verdict):
+                    elif (_is_garbled_raw(raw_content, expect_verdict)
+                          or _is_degenerate_response(content, expect_verdict)):
                         content, reason_txt = "", "garbled/repetitive response"
                         temperature = DEGENERATE_RETRY_TEMPERATURE
                     elif expect_verdict and _parse_verdict(content) is None:
                         content, reason_txt = "", "no VERDICT line"
+                    elif expect_verdict and _missing_labels(content):
+                        reason_txt = f"incomplete answer block (missing {_missing_labels(content)})"
+                        content = ""
+                    elif task == "verify" and _judged_other_value(raw_content, primary_value):
+                        content, reason_txt = "", "answer judges a different value"
+                        temperature = DEGENERATE_RETRY_TEMPERATURE
             except Exception as api_exc:
                 content, reason_txt = "", f"{type(api_exc).__name__}: {api_exc}"
+                kind = _api_error_kind(api_exc)
 
             if content:
                 break
-            if attempt < MAX_RETRIES:
-                print(f"  [WARNING] {reason_txt} (attempt {attempt}/{MAX_RETRIES}), "
-                      f"retrying in {wait}s...")
+            if kind == "fatal":
+                _set_fatal(reason_txt)
+                break
+            if kind == "permanent":
+                print(f"  [WARNING] {reason_txt} (not retryable), giving up.")
+                break
+            if kind == "transient":
+                transient_attempts += 1
+                if transient_attempts >= TRANSIENT_MAX_RETRIES:
+                    print(f"  [WARNING] {reason_txt} (API attempt {transient_attempts}/"
+                          f"{TRANSIENT_MAX_RETRIES}), giving up.")
+                    break
+                wait = min(TRANSIENT_MAX_WAIT, TRANSIENT_BASE_WAIT * 2 ** (transient_attempts - 1))
+                print(f"  [WARNING] {reason_txt} (API attempt {transient_attempts}/"
+                      f"{TRANSIENT_MAX_RETRIES}), retrying in {wait}s...")
                 time.sleep(wait)
-            else:
-                print(f"  [WARNING] {reason_txt} (attempt {attempt}/{MAX_RETRIES}), giving up.")
+                continue
+            content_attempts += 1
+            if content_attempts >= MAX_RETRIES:
+                print(f"  [WARNING] {reason_txt} (attempt {content_attempts}/{MAX_RETRIES}), "
+                      f"giving up.")
+                break
+            wait = RETRY_DELAY * content_attempts
+            print(f"  [WARNING] {reason_txt} (attempt {content_attempts}/{MAX_RETRIES}), "
+                  f"retrying in {wait}s...")
+            time.sleep(wait)
 
         #only cache usable responses
         if content:
@@ -1486,13 +1699,12 @@ class Gemma4OpenRouter(DeepEvalBaseLLM):
 
     def generate(self, prompt: str, schema=None):
         """
-        called by GEval internally reads context from thread-local storage
+        called by GEval internally reads context from thread local storage
         so concurrent GEval.measure() calls don't interfere
         """
         context = getattr(_thread_local, "current_context", None) or {}
         content = self._generate_single(self._paper_text, self._current_paper_id, context)
 
-        #no usable answer: hand back a sentinel that is parsed as an ERROR row
         if not content:
             content = _JUDGE_ERROR_SENTINEL
 
@@ -1533,9 +1745,8 @@ class Gemma4OpenRouter(DeepEvalBaseLLM):
         return stats
 
 
-#singleton model + per-thread GEval metrics
+#singleton model + per thread GEval metrics
 
-#module level singleton holding the shared judge model instance
 _judge_model: Gemma4OpenRouter | None = None
 _JUDGE_CACHE_DIR = ""
 
@@ -1551,13 +1762,7 @@ def _get_judge_model() -> Gemma4OpenRouter:
 
 
 def _get_thread_annotation_metric() -> GEval:
-    """
-    return a GEval metric instance that is LOCAL to the calling thread
-    geval.measure() mutates internal state (self.reason self.score etc)
-    so each thread must have its own instance to avoid data races
-    all instances share the same underlying LLM model (which IS thread-safe
-    thanks to thread-local context storage)
-    """
+
     if not hasattr(_thread_local, "annotation_metric"):
         _thread_local.annotation_metric = GEval(
             name="AnnotationJudge",
@@ -1567,7 +1772,7 @@ def _get_thread_annotation_metric() -> GEval:
                                LLMTestCaseParams.EXPECTED_OUTPUT],
             model=_get_judge_model(),
             threshold=0.5,
-            async_mode=False,  #synchronous: no nested event loop (the source of RecursionError)
+            async_mode=False,  
         )
     return _thread_local.annotation_metric
 
@@ -1637,7 +1842,7 @@ def _clean_corrected_value(raw: str) -> str | None:
     if not val or val.upper() in ("NONE", "N/A", "NULL", "SAME", "NA"):
         return None
     if val.startswith("<") and val.endswith(">"):
-        return None  #the model copied the template placeholder
+        return None  
     return val
 
 
@@ -1729,6 +1934,55 @@ def read_sdrf(path: Path) -> tuple[list[str], list[list[str]]]:
     return header, body
 
 
+_NO_SPLIT_FIELDS = {"collision_energy", "precursor_mass_tolerance", "fragment_mass_tolerance",
+                    "age"}
+
+
+def _split_list_value(cell: str) -> list[str]:
+    cell = (cell or "").strip()
+    if not cell or _is_not_extracted(cell) or _is_kv(cell):
+        return [cell]
+    items, depth, cur = [], 0, ""
+    for i, ch in enumerate(cell):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        between_digits = (ch == "," and 0 < i < len(cell) - 1
+                          and cell[i - 1].isdigit() and cell[i + 1].isdigit())
+        if ch in ",;" and depth == 0 and not between_digits:
+            items.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    items.append(cur.strip())
+    items = [x for x in items if x]
+    return items if len(items) > 1 else [cell]
+
+
+def split_multi_value_columns(header: list[str], body: list[list[str]]
+                              ) -> tuple[list[str], list[list[str]], int]:
+    new_header: list[str] = []
+    new_cols: list[list[str]] = []
+    n_split = 0
+    for i, h in enumerate(header):
+        cells = [r[i] if i < len(r) else "" for r in body]
+        kind, field = classify_column(h)
+        parts = ([_split_list_value(c) for c in cells]
+                 if kind == "value" and field not in _NO_SPLIT_FIELDS else None)
+        width = max((len(p) for p in parts), default=1) if parts else 1
+        if width <= 1:
+            new_header.append(h)
+            new_cols.append(cells)
+            continue
+        n_split += 1
+        for j in range(width):
+            new_header.append(h)
+            new_cols.append([p[j] if j < len(p) else "" for p in parts])
+    new_body = [[col[r] for col in new_cols] for r in range(len(body))]
+    return new_header, new_body, n_split
+
+
 def write_sdrf(path: str, header: list[str], body: list[list[str]]) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as fh:
@@ -1737,7 +1991,8 @@ def write_sdrf(path: str, header: list[str], body: list[list[str]]) -> None:
         writer.writerows(body)
 
 
-def _run_keys(header: list[str], body: list[list[str]]) -> tuple[list[str], list[str]]:
+def _run_keys(header: list[str], body: list[list[str]],
+              skip_placeholders: bool = True) -> tuple[list[str], list[str]]:
     """a unique key per run (data file name else assay name else row number) and a label"""
     keys_h = [_sdrf_header_key(h) for h in header]
 
@@ -1749,7 +2004,8 @@ def _run_keys(header: list[str], body: list[list[str]]) -> tuple[list[str], list
     for idx in (i_file, i_assay):
         if idx is not None:
             cand = [r[idx].strip() for r in body]
-            if all(cand) and len(set(cand)) == len(cand):
+            if (all(cand) and not (skip_placeholders and any(_is_not_extracted(c) for c in cand))
+                    and len(set(cand)) == len(cand)):
                 keys = cand
                 break
     if keys is None:
@@ -1938,7 +2194,38 @@ def _unit_context(unit: dict, related: dict, n_runs: int, checks: list[str]) -> 
     return ctx
 
 
-#per-value GEval evaluation (runs inside a worker thread)
+#per value GEval evaluation (runs inside a worker thread)
+
+_ACQUISITION_WORDING = {
+    "dda": ("data dependent", "data-dependent", "datadependent", "top", "dda"),
+    "dia": ("data independent", "data-independent", "swath", "dia"),
+    "prm": ("parallel reaction", "prm"),
+    "srm": ("selected reaction", "srm", "mrm", "multiple reaction"),
+    "mrm": ("multiple reaction", "mrm", "srm", "selected reaction"),
+}
+
+
+def _format_only_fix(field_name: str, kind: str, extracted: str, corrected: str) -> bool:
+    if not corrected:
+        return False
+    ext = extracted.strip().lower()
+    cor = corrected.strip().lower()
+    if kind == "modification" or field_name == "modification":
+        name = _kv_parse(corrected).get("NT", corrected) if _is_kv(corrected) else corrected
+        ext_name = (_kv_parse(extracted).get("NT", extracted) if _is_kv(extracted)
+                    else extracted).lower()
+        stem = re.sub(r"[^a-z]", "", name.lower())[:4]
+        return len(stem) == 4 and stem in re.sub(r"[^a-z]", "", ext_name)
+    if field_name == "acquisition_method":
+        wording = _ACQUISITION_WORDING.get(re.sub(r"[^a-z]", "", cor))
+        return bool(wording) and any(w in ext for w in wording)
+    if field_name == "labeling":
+        ext_core = re.sub(r"[^a-z]", "", ext)
+        return bool(ext_core) and ext_core in re.sub(r"[^a-z]", "", cor)
+    if field_name == "disease_state":
+        return cor == "normal" and "healthy" in ext
+    return False
+
 
 def interpret_reason(field_name: str, extracted_value: str, reason: str, paper_text: str,
                      kind: str = "value", run_keys: list[str] | None = None) -> dict:
@@ -1954,6 +2241,15 @@ def interpret_reason(field_name: str, extracted_value: str, reason: str, paper_t
     type_correct = _parse_yes_no(reason, "TYPE_CORRECT")
     is_mismatch = (type_correct is False)
     correct_type = _parse_correct_type_name(reason, field_name) if is_mismatch else None
+
+    own_type_named = False
+    if is_mismatch and not correct_type:
+        named = _last_field_match(reason, "CORRECT_TYPE_NAME", r"(\S+)")
+        own_type_named = bool(named and named.group(1).strip().strip("'\"`,.").lower()
+                              == field_name.lower())
+        _note(f"  [mismatch-veto] {field_name}: TYPE_CORRECT no but no other field is named "
+              f"-- not a type mismatch")
+        is_mismatch = False
 
     #one fact may fill both fields of an allowed pair: never a type mismatch
     if (is_mismatch and correct_type
@@ -1973,6 +2269,10 @@ def interpret_reason(field_name: str, extracted_value: str, reason: str, paper_t
     vcomp = _parse_yes_no(reason, "VALUE_COMPLETE")
     value_correct = vc if vc is not None else (verdict in ("high", "medium"))
     value_complete = vcomp if vcomp is not None else (verdict == "high")
+    if own_type_named and not is_hallucinated:
+        _note(f"  [own-type-guard] {field_name}: the judge named this field as the correct one "
+              f"-- the value is of the right type")
+        value_correct = True
     if is_hallucinated or is_mismatch:
         value_correct = False
     if is_hallucinated:
@@ -2048,8 +2348,7 @@ def interpret_reason(field_name: str, extracted_value: str, reason: str, paper_t
                 and not _is_kv(corrected) and not _ACCESSION_RE.match(corrected.strip())):
             corrected = _kv_build({"NT": corrected.strip(), "AC": extracted_value.strip()})
 
-    #a searched modification with wrong residues or position is a wrong detail not a
-    #hallucination: 'Acetyl TA=K' when the paper searched 'Acetyl (Protein N-term)'
+    #searched modification with wrong residues or position is a wrong detail not a hallucination: 'Acetyl TA=K' when the paper searched 'Acetyl (Protein N-term)'
     if (kind == "modification" and verdict == "low" and is_hallucinated and not is_mismatch
             and _is_kv(extracted_value)):
         name = _kv_parse(extracted_value).get("NT", "")
@@ -2063,18 +2362,32 @@ def interpret_reason(field_name: str, extracted_value: str, reason: str, paper_t
                 verdict, corrected = "medium", fixed
             _note(f"  [mod-guard] {name}: searched in the paper as {sites} -- "
                   f"setting verdict={verdict}" + (f", fix '{fixed}'" if corrected else ""))
-    #a corrected tolerance is written in Da or ppm ("15 mmu" -> "0.015 Da")
+    #corrected tolerance is written in Da or ppm ("15 mmu" -> "0.015 Da")
     if verdict == "medium" and corrected and field_name in _TOLERANCE_FIELDS:
         corrected = _tolerance_in_da(corrected)
         if _same_quantity(extracted_value, corrected):
             verdict, corrected, value_correct, value_complete = "high", None, True, True
-    #a corrected tolerance must use numbers printed in the paper (in any unit)
+    #corrected tolerance must use numbers printed in the paper (in any unit)
     if verdict == "medium" and corrected and field_name in _TOLERANCE_FIELDS:
         if not (all(_number_printed(n, paper_text) for n in _NUM_RE.findall(corrected))
                 or _quantity_printed(corrected, paper_text)):
             _note(f"  [number-guard] {field_name}: corrected '{corrected}' is not printed "
                   f"in the paper -- setting verdict=low")
             verdict, corrected = "low", None
+
+    if (verdict == "medium" and corrected and kind in ("value", "modification")
+            and not is_hallucinated and not is_mismatch
+            and _format_only_fix(field_name, kind, extracted_value, corrected)):
+        _note(f"  [format-guard] {field_name}: '{extracted_value[:40]}' -> '{corrected[:40]}' "
+              f"only changes the form -- setting verdict=high")
+        verdict, corrected, value_correct, value_complete = "high", None, True, True
+
+    if (kind in ("value", "modification") and verdict in ("low", "medium")
+            and not is_hallucinated and not is_mismatch and value_correct is True
+            and (verdict == "low" or value_complete is True)):
+        _note(f"  [truth-guard] {field_name}: '{extracted_value[:40]}' is right, supported and "
+              f"of the right type -- verdict {verdict} set to high")
+        verdict, corrected, value_complete = "high", None, True
 
     #derive a human readable match type label from the parsed flags
     if verdict is None:
@@ -2399,8 +2712,7 @@ def _sample_sheet_guard(units: list[dict], results: list[dict], columns: list[di
     n_distinct = {}
     for c in columns:
         n_distinct[c["index"]] = len({_norm(x) for x in c["cells"] if not _is_not_extracted(x)})
-    #rows that name a cell line: donor sex ancestry and age come from cell line
-    #databases (Cellosaurus) not from the paper
+    #rows that name a cell line: donor sex ancestry and age come from cell line databases (Cellosaurus) not from the paper
     cell_line_rows = set()
     for c in columns:
         if c["field"] == "cell_line":
@@ -2409,8 +2721,7 @@ def _sample_sheet_guard(units: list[dict], results: list[dict], columns: list[di
     for u, r in zip(units, results):
         if u["kind"] != "value" or r.get("type_mismatch") or r.get("verdict") is None:
             continue
-        #age / BMI: one rule for every value of a per-sample column -- inside the range the
-        #paper prints is unverifiable (kept) outside it contradicts the paper (low)
+        #age / BMI: one rule for every value of a per-sample column inside the range the paper prints is unverifiable (kept) outside it contradicts the paper (low)
         kind = _range_kind(u)
         distinct = max((n_distinct.get(ci, 0) for ci in u["columns"]), default=0)
         if kind and distinct >= UNVERIFIABLE_MIN_DISTINCT:
@@ -2549,8 +2860,7 @@ def apply_to_sdrf(header: list[str], body: list[list[str]], units: list[dict],
                 n_dup = 0
                 for ci, ri in places:
                     new = _format_cell(u["cell"], corrected, u["key_value"], u["field"])
-                    #a corrected modification that another column of the row already holds
-                    #is a duplicate: the wrong copy is removed instead
+                    #corrected modification that another column of the row already holds is a duplicate: the wrong copy is removed instead
                     if u["kind"] == "modification" and any(
                             j != ci and _mod_key(body[ri][j]) == _mod_key(new)
                             for j in mod_cols):
@@ -2634,7 +2944,7 @@ def evaluate_paper_with_geval(paper_id: str, header: list[str], body: list[list[
     paper_canon_lower = _canon(source_text).lower()
     units, columns = build_units(header, body)
     field_values = _column_values(columns)
-    _, run_labels = _run_keys(header, body)
+    _, run_labels = _run_keys(header, body, skip_placeholders=False)
     n_runs = len(body)
 
     coverage_rows = []
@@ -2688,13 +2998,32 @@ def evaluate_paper_with_geval(paper_id: str, header: list[str], body: list[list[
                 else:
                     print(f"      [{n_done}/{len(units)}] {u['header']}: '{u['readable'][:40]}' ERROR")
 
-    #per-sample values the text cannot confirm; the recovery pass below sees the verdicts
-    #as the judge gave them so its requests (and the cache) are unchanged
+        for round_no in range(1, ERROR_RETRY_ROUNDS + 1):
+            failed = [i for i, r in enumerate(results) if r.get("match_type") == "ERROR"]
+            if not failed or _FATAL_ERROR:
+                break
+            print(f"    [retry round {round_no}/{ERROR_RETRY_ROUNDS}] {len(failed)} value(s) "
+                  f"without a usable answer, waiting {ERROR_RETRY_WAIT}s ...")
+            time.sleep(ERROR_RETRY_WAIT)
+            with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+                futures = {executor.submit(_run_geval_semantic, contexts[i], units[i]["kind"],
+                                           units[i].get("run_keys")): i for i in failed}
+                for future in as_completed(futures):
+                    i = futures[future]
+                    u = units[i]
+                    try:
+                        results[i] = future.result()
+                    except Exception as exc:
+                        results[i] = _error_result(f"Thread error: {exc}")
+                    r = results[i]
+                    state = f"verdict={r['verdict']}" if r.get("verdict") is not None else "ERROR"
+                    print(f"      [retry {round_no}] {u['header']}: '{u['readable'][:40]}' {state}")
+
+    #persample values the text cannot confirm; the recovery pass below sees the verdicts as the judge gave them so its requests (and the cache) are unchanged
     pre_guard_verdicts = [r.get("verdict") for r in results]
     if USE_LLM_JUDGE:
         _sample_sheet_guard(units, results, columns, source_text)
 
-    #accepted and rejected values per field after review then the recovery pass
     accepted, rejected, moved = defaultdict(list), defaultdict(list), defaultdict(list)
     for u, r, pre in zip(units, results, pre_guard_verdicts):
         if u["kind"] == "runs":
@@ -2768,6 +3097,11 @@ def _review_rows(eval_rows: list[dict]) -> list[dict]:
         row = dict(r)
         if row.get("annotation_type") == _GENERIC_FIELD:
             row["annotation_type"] = row.get("sdrf_column", _GENERIC_FIELD)
+        if row.get("kind") == "runs" and str(row.get("n_runs", "")) in ("1", "1.0"):
+            for k in ("extracted_value", "corrected_value"):
+                v = str(row.get(k) or "")
+                if "|" not in v and re.match(r"^[^=|]+? = ", v):
+                    row[k] = v.split(" = ", 1)[1].strip()
         out.append(row)
     return out
 
@@ -2802,15 +3136,12 @@ _PER_FIELD_CSV_FIELDS = [
 ]
 
 
-#longest text written to one CSV cell excel holds at most 32767 characters per cell and
-#splits longer cells over several rows which breaks the table run mappings longer than
-#this are written grouped by value; the full mapping stays in json_outputs/<PXD>.json
 CSV_MAX_CELL_CHARS = 30000
 _RUN_GROUP_EXAMPLES = 3
 
 
 def _compact_run_mapping(text: str) -> str:
-    """'a.raw = 1 | b.raw = 1 | c.raw = 2' -> '1 = 2 runs (a.raw, b.raw) | 2 = 1 run (c.raw)'"""
+    """'.raw = 1 | b.raw = 1 | c.raw = 2' -> '1 = 2 runs (a.raw, b.raw) | 2 = 1 run (c.raw)'"""
     parts = [p.strip() for p in text.split(" | ")]
     if len(parts) < 2 or not all(" = " in p for p in parts):
         return text
@@ -2828,7 +3159,7 @@ def _compact_run_mapping(text: str) -> str:
 
 
 def _csv_cell(value):
-    """a cell value that fits one spreadsheet cell; long run mappings are grouped first"""
+    """cell value that fits one spreadsheet cell; long run mappings are grouped first"""
     if not isinstance(value, str) or len(value) <= CSV_MAX_CELL_CHARS:
         return value
     lines = []
@@ -3118,7 +3449,7 @@ def plot_match_distribution(df: pd.DataFrame, output_dir: str):
     counts = {pid: {k: 0 for k in KEYS} for pid in paper_ids}
     for pid, mt in zip(df["paper_id"].astype(str), df["match_type"].astype(str)):
         if mt in ("ERROR", "NOT_JUDGED", "", "nan"):
-            continue  #judge errors are not wrong values
+            continue  
         counts[pid][mt if mt in KEYS else "NO_MATCH"] += 1
 
     names = paper_ids
@@ -3279,10 +3610,86 @@ def discover_pxds() -> list[str]:
     return pxds
 
 
+def _read_csv_rows(path: str) -> list[dict]:
+    if not os.path.exists(path):
+        return []
+    csv.field_size_limit(10 ** 9)
+    with open(path, encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _as_number(value):
+    if not isinstance(value, str) or value == "":
+        return value
+    try:
+        return int(value)
+    except ValueError:
+        try:
+            return float(value)
+        except ValueError:
+            return value
+
+
+def _load_previous_run(out_dir: str) -> dict:
+    stats = _read_csv_rows(os.path.join(out_dir, "llm_judge_per_paper.csv"))
+    review = _read_csv_rows(os.path.join(out_dir, "llm_judge_annotation_review_full.csv"))
+    reviewed = {r.get("paper_id") for r in review}
+    placeholder_key = {r.get("paper_id") for r in review
+                       if r.get("kind") == "runs"
+                       and _is_not_extracted(str(r.get("extracted_value") or "").split(" = ", 1)[0])
+                       and " = " in str(r.get("extracted_value") or "")}
+    done = {r["paper_id"] for r in stats
+            if r.get("paper_id") in reviewed and str(r.get("judge_n_error") or "0") in ("0", "0.0")
+            and r.get("paper_id") not in placeholder_key}
+    if placeholder_key:
+        print(f"  Resume: {len(placeholder_key)} paper(s) judged with the run key 'not available' "
+              f"are judged again")
+    changed = set()
+    for pxd in done:
+        result_json = os.path.join(out_dir, "json_outputs", f"{pxd}.json")
+        sdrf = find_sdrf(pxd)
+        if (sdrf is not None and os.path.exists(result_json)
+                and os.path.getmtime(sdrf) > os.path.getmtime(result_json)):
+            changed.add(pxd)
+    only = {p.strip().upper() for p in ONLY_PXDS}
+    if only:
+        changed &= only
+        forced = only & done
+        done = {r["paper_id"] for r in stats if r.get("paper_id") in reviewed} - only
+    else:
+        forced = set()
+        done -= changed
+    if changed:
+        print(f"  Resume: {len(changed)} paper(s) have a newer SDRF than their results and are "
+              f"judged again")
+    if forced - changed:
+        print(f"  Resume: {len(forced - changed)} paper(s) given with --only are judged again")
+    keep = lambda rows, key="paper_id": [r for r in rows if r.get(key) in done]
+    rows = keep(review)
+    for r in rows:
+        if classify_column(r.get("sdrf_column", ""))[1] == _GENERIC_FIELD:
+            r["annotation_type"] = _GENERIC_FIELD
+    return {
+        "done": done,
+        "rows": rows,
+        "stats": [{k: _as_number(v) for k, v in r.items()} for r in keep(stats)],
+        "coverage": keep(_read_csv_rows(os.path.join(out_dir, "llm_judge_coverage.csv"))),
+        "recovered": keep(_read_csv_rows(os.path.join(out_dir, "llm_judge_recovered.csv"))),
+        "filter": keep(_read_csv_rows(os.path.join(out_dir, "filtered_sdrf",
+                                                   "_filter_summary.csv")), "file_name"),
+    }
+
+
 def process_split(out_dir: str, recover: bool):
     """judge every SDRF of the split"""
     pxd_ids = discover_pxds()
     print(f"  Papers discovered: {len(pxd_ids)}")
+    previous = _load_previous_run(out_dir) if RESUME else {"done": set()}
+    if previous["done"]:
+        before = len(pxd_ids)
+        pxd_ids = [p for p in pxd_ids if p not in previous["done"]]
+        print(f"  Resume: {before - len(pxd_ids)} paper(s) already judged without errors are "
+              f"kept, {len(pxd_ids)} paper(s) to judge")
     n_papers = len(pxd_ids)
 
     review_csv = _IncrementalCSV(os.path.join(out_dir, "llm_judge_annotation_review.csv"),
@@ -3310,8 +3717,21 @@ def process_split(out_dir: str, recover: bool):
     print()
 
     all_rows, all_cov_rows, all_rec_rows, per_file_stats, skipped = [], [], [], [], []
+    if previous["done"]:
+        review_csv.append_rows(previous["rows"] and _review_rows(previous["rows"]))
+        review_full_csv.append_rows(previous["rows"] and _review_rows(previous["rows"]))
+        stats_csv.append_rows(previous["stats"])
+        coverage_csv.append_rows(previous["coverage"])
+        recovered_csv.append_rows(previous["recovered"])
+        filter_csv.append_rows(previous["filter"])
+        all_rows.extend(previous["rows"])
+        all_cov_rows.extend(previous["coverage"])
+        all_rec_rows.extend(previous["recovered"])
+        per_file_stats.extend(previous["stats"])
 
     for paper_idx, pxd_id in enumerate(pxd_ids, 1):
+        if _FATAL_ERROR:
+            break
         t_start = time.time()
         print(f"  PAPER [{paper_idx}/{n_papers}]: {pxd_id}")
 
@@ -3331,8 +3751,14 @@ def process_split(out_dir: str, recover: bool):
             skipped.append({"paper_id": pxd_id, "reason": "empty sdrf"})
             continue
         print(f"    SDRF loaded: {sdrf_path}")
+        header, body, n_split = split_multi_value_columns(header, body)
+        if n_split:
+            print(f"    Split {n_split} column(s) holding lists into one value per column")
 
         result = evaluate_paper_with_geval(pxd_id, header, body, source_text, recover)
+        if _FATAL_ERROR:
+            print(f"    NOT WRITTEN: {pxd_id} stopped by an API error that retries cannot fix")
+            break
         eval_rows = result["eval_rows"]
 
         coverage_csv.append_rows(result["coverage_rows"])
@@ -3384,6 +3810,11 @@ def process_split(out_dir: str, recover: bool):
         w.append_rows(skipped)
         w.close()
 
+    if _FATAL_ERROR:
+        print(f"\n  RUN STOPPED EARLY: {_FATAL_ERROR}")
+        print("  Fix the API key or credits and run the same command again; papers already "
+              "written are kept and the rest continue from where this run stopped.\n")
+
     df = pd.DataFrame(all_rows) if all_rows else pd.DataFrame()
     per_paper_df = pd.DataFrame(per_file_stats) if per_file_stats else pd.DataFrame()
     per_field_df = pd.DataFrame(per_field) if per_field else pd.DataFrame()
@@ -3405,11 +3836,9 @@ def _plots_from_csv(out_dir: str) -> None:
 def main():
     """parse command line arguments and run the full evaluation pipeline"""
     global DATA_ROOT, SPLIT, SDRF_DIR, USE_LLM_JUDGE, LIMIT, MAX_WORKERS, CACHE_ENABLED
-    global ONLY_PXDS, _JUDGE_CACHE_DIR, _judge_model
+    global ONLY_PXDS, _JUDGE_CACHE_DIR, _judge_model, RESUME
 
-    #a crash prints the Python stack instead of a bare "segmentation fault"
     faulthandler.enable()
-    #larger stack for every thread created from here on (the worker pools)
     try:
         threading.stack_size(THREAD_STACK_MB * 1024 * 1024)
     except (ValueError, RuntimeError) as exc:
@@ -3426,8 +3855,8 @@ Examples:
   --plots-only --outdir test_3
 """)
     parser.add_argument("--data-root", default=None, help=f"default: {DATA_ROOT}")
-    parser.add_argument("--split", default=None, choices=["train_set", "test_set"],
-                        help=f"default: {SPLIT}")
+    parser.add_argument("--split", default=None,
+                        help=f"split folder under the data root, e.g. train or test (default: {SPLIT})")
     parser.add_argument("--sdrf-dir", default=None,
                         help="folder with the SDRF files to judge (default: the split folder)")
     parser.add_argument("--outdir", default=None,
@@ -3440,6 +3869,8 @@ Examples:
     parser.add_argument("--limit", type=int, default=None, help="Limit to first N papers")
     parser.add_argument("--workers", type=int, default=None,
                         help=f"Max parallel LLM calls (default: {MAX_WORKERS})")
+    parser.add_argument("--no-resume", action="store_true",
+                        help="judge every paper again instead of keeping finished ones in --outdir")
     parser.add_argument("--plots-only", action="store_true",
                         help="redraw the plots from the CSVs in --outdir, no judging")
     args = parser.parse_args()
@@ -3455,6 +3886,8 @@ Examples:
         MAX_WORKERS = args.workers
     if args.no_cache:
         CACHE_ENABLED = False
+    if args.no_resume:
+        RESUME = False
     if args.only:
         ONLY_PXDS = [p for item in args.only for p in item.split(",") if p.strip()]
     recover = RECOVER_MISSED and not args.no_recover
@@ -3465,7 +3898,7 @@ Examples:
         return
     os.makedirs(out_dir, exist_ok=True)
     _JUDGE_CACHE_DIR = os.path.join(RESULTS_ROOT, f".prompt_cache_{_CACHE_MODEL_SLUG}")
-    _judge_model = None  #force re-init with the cache dir
+    _judge_model = None  
 
     sdrf_src = SDRF_DIR or f"{Path(DATA_ROOT) / SPLIT}/<PXD>/<PXD>.sdrf.tsv"
     print(f"  SPLIT          : {Path(DATA_ROOT) / SPLIT}")
